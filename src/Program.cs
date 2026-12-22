@@ -5,11 +5,12 @@ using System.IO;
 using System.Reflection;
 using System.Threading;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 [assembly: AssemblyTitle("ULink")]
 [assembly: AssemblyProduct("ULink")]
 [assembly: AssemblyDescription("DualSense and device battery on the Windows 11 taskbar")]
-[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
 
 namespace ULink
 {
@@ -48,13 +49,35 @@ namespace ULink
         }
     }
 
+    /// <summary>
+    /// "Run at startup": on from the first launch until it is switched off in Settings. Task Manager keeps its own
+    /// on/off mark next to the Run entry; that is respected too.
+    /// </summary>
     static class AutoStart
     {
-        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", MarkKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+        static string Command { get { return "\"" + Application.ExecutablePath + "\""; } }
+
         public static bool On
         {
-            get { using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey)) return k != null && (k.GetValue("ULink") as string) == "\"" + Application.ExecutablePath + "\""; }
-            set { using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey)) if (value) k.SetValue("ULink", "\"" + Application.ExecutablePath + "\""); else k.DeleteValue("ULink", false); }
+            get
+            {
+                using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) if (k == null || k.GetValue("ULink") as string != Command) return false;
+                using (var k = Registry.CurrentUser.OpenSubKey(MarkKey)) { var m = k == null ? null : k.GetValue("ULink") as byte[]; return m == null || m.Length == 0 || (m[0] & 1) == 0; }
+            }
+        }
+        public static void Set(Store s, bool on)
+        {
+            s.Set("autostart", on);
+            using (var k = Registry.CurrentUser.CreateSubKey(RunKey)) if (on) k.SetValue("ULink", Command); else k.DeleteValue("ULink", false);
+            using (var k = Registry.CurrentUser.OpenSubKey(MarkKey, true)) if (k != null) k.DeleteValue("ULink", false);
+        }
+        /// <summary>At launch: adds the entry when wanted, and corrects it after the exe was moved. Leaves Task Manager's mark alone.</summary>
+        public static void Apply(Store s)
+        {
+            if (!s.Flag("autostart", true)) return;
+            try { using (var k = Registry.CurrentUser.CreateSubKey(RunKey)) if (k.GetValue("ULink") as string != Command) k.SetValue("ULink", Command); s.Set("autostart", true); }
+            catch (UnauthorizedAccessException e) { Program.Log(e); }
         }
     }
 
@@ -74,7 +97,7 @@ namespace ULink
             Apply(new List<Item>()); tray.Visible = true;
             if (demo) { Apply(Program.Demo()); return; }
             mon.Changed += l => { try { strip.BeginInvoke((Action)(() => Apply(l))); } catch (InvalidOperationException) { } };
-            mon.Start();
+            mon.Start(); AutoStart.Apply(store);
             if (!store.Flag("welcomed", false)) { store.Set("welcomed", true); tray.ShowBalloonTip(8000, L.T("ULink is running", "ULink đang chạy"), L.T("The battery level sits next to the tray. Click it for details, drag it sideways to move it.", "Mức pin nằm cạnh khay hệ thống. Bấm để xem chi tiết, kéo ngang để đổi chỗ."), ToolTipIcon.Info); }
         }
 

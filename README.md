@@ -19,6 +19,7 @@
 | 🌡️ **Temperature** | Read from the sensor inside the controller |
 | 🎧 **Other devices** | Headphones, watches, mice and anything else that reports a battery to Windows |
 | 📌 **Pin one** | Choose which device sits on the taskbar |
+| 🏁 **Runs at startup** | On by default, with a switch in Settings |
 | 🌗 **Light and dark** | Follows your Windows theme |
 | 🌐 **Two languages** | English and Vietnamese |
 
@@ -39,6 +40,8 @@ Works with DualSense and DualSense Edge, over USB or Bluetooth. One small `.exe`
 3. **Click** the percentage to open the panel, **drag** it sideways to move it, **right-click** for the menu.
 
 The file isn't code-signed, so Windows SmartScreen may show a warning. To look around without a controller, run `ULink.exe --demo`.
+
+Keep `ULink.exe` in a permanent folder, because Windows starts it from there. If you move it, open it once and the startup entry is corrected.
 
 ## 🛠️ Build
 

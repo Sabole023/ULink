@@ -283,7 +283,7 @@ namespace ULink
                 y += 48;
                 y = Switch(g, y, L.T("Show on taskbar", "Hiện trên taskbar"), f, store.Flag("strip", true), v => store.Set("strip", v));
                 y = Switch(g, y, L.T("Low battery alert", "Báo khi pin yếu"), f, store.Flag("warn", true), v => store.Set("warn", v));
-                y = Switch(g, y, L.T("Start with Windows", "Chạy cùng Windows"), f, AutoStart.On, v => AutoStart.On = v);
+                y = Switch(g, y, L.T("Run at startup", "Khởi động cùng Windows"), f, AutoStart.On, v => AutoStart.Set(store, v));
                 y = Switch(g, y, L.T("Read battery over Bluetooth", "Đọc pin qua Bluetooth"), f, store.Flag("fullmode", true), v => store.Set("fullmode", v));
                 Area(g, new RectangleF(16, y, 308, 48), 16, null, delegate { store.Set("offset", 0); Changed(); }); Line(g, y, L.T("Reset taskbar position", "Đưa về cạnh khay hệ thống"), f, true); Draw.Symbol(g, "right", th.Dim, 298, y + 16, 16); y += 60;
                 Wrap(g, L.T("Some older games may mix up buttons over Bluetooth while battery reading is on. Turn it off and reconnect the controller if that happens.", "Vài game cũ có thể nhận sai nút qua Bluetooth khi đang đọc pin. Nếu gặp, hãy tắt mục này rồi kết nối lại tay cầm."), small, 20, y, 300);

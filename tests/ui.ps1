@@ -24,10 +24,17 @@ $w = Bar; Check $w "read-out on the taskbar"; Click (($w[0] + $w[2]) / 2) (($w[1
 Check (Panel) "panel opens"; Shot home
 ClickPanel 286 487; Check ((Get-Content $cfg) -contains 'pin=d2') "headset pinned"; Shot pinned
 ClickPanel 91 646; ClickPanel 274 90; Check ((Get-Content $cfg) -contains 'lang=vi') "language switched"; Shot settings
+$run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+function Startup { (Get-ItemProperty $run -ErrorAction SilentlyContinue).ULink }
+ClickPanel 290 234; Check (Startup) "startup switch on"
+ClickPanel 290 234; Check (!(Startup) -and (Get-Content $cfg) -contains 'autostart=0') "startup switch off"
 ClickPanel 30 31; ClickPanel 200 380; Shot temperature
 ClickPanel 248 342; ClickPanel 170 398; Check (@((Get-Content $cfg) -match '^cal\.t1\.d1=').Count -eq 1) "temperature saved"
 ClickPanel 312 31; Check (!(Panel)) "panel closes"
 $w = Bar; Click (($w[0] + $w[2]) / 2) (($w[1] + $w[3]) / 2); ClickPanel 253 646; Start-Sleep 2; Check $p.HasExited "exit works"
 if (!$p.HasExited) { Stop-Process $p }
+function Live { $q = Start-Process .\ULink.exe -PassThru; Start-Sleep 5; Stop-Process $q; Start-Sleep 1 }
+Live; Check (!(Startup)) "stays off after a restart"
+Remove-Item $cfg; Live; Check ((Startup) -eq "`"$pwd\ULink.exe`"") "on by default for a new user"
 if (Test-Path "$env:APPDATA\ULink\error.log") { Get-Content "$env:APPDATA\ULink\error.log"; $bad = 1 }
 exit $bad
