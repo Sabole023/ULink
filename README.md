@@ -5,7 +5,7 @@
 <p align="center">See your PS5 DualSense battery on the Windows 11 taskbar, with time left, temperature and your other devices one click away.</p>
 
 <p align="center">
-  <a href="../../actions/workflows/build.yml"><img src="../../actions/workflows/build.yml/badge.svg" alt="Build status"></a>
+  <a href="https://github.com/Sabole023/ULink/actions/workflows/build.yml"><img src="https://github.com/Sabole023/ULink/actions/workflows/build.yml/badge.svg" alt="Build status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0f6dff" alt="MIT license"></a>
 </p>
 

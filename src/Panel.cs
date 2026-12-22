@@ -82,8 +82,8 @@ namespace ULink
                 using (var g = Graphics.FromImage(bmp)) using (var fill = new TextureBrush(inside))
                 {
                     Draw.Setup(g); var r = new RectangleF(M, M, w, h);
-                    for (int k = Shade - 2; k > 0; k -= 2) // stacked faint outlines make a soft shadow, a little lower than the panel
-                        Draw.Fill(g, Color.FromArgb(th.IsLight ? 7 : 14, 10, 20, 70), new RectangleF(r.X - k * s, r.Y - k * s + Math.Min(3, Shade - k) * s, r.Width + 2 * k * s, r.Height + 2 * k * s), d + 2 * k * s);
+                    for (int k = Shade - 2; k > 0; k--) // stacked faint outlines make a soft shadow, a little lower than the panel
+                        Draw.Fill(g, Color.FromArgb((th.IsLight ? 1 : 2) + (Shade - k) / 3, 10, 20, 70), new RectangleF(r.X - k * s, r.Y - k * s + Math.Min(3, Shade - k) * s, r.Width + 2 * k * s, r.Height + 2 * k * s), d + 2 * k * s);
                     fill.TranslateTransform(M, M); using (var p = Draw.Round(r, d)) g.FillPath(fill, p);
                     using (var pen = new Pen(Color.FromArgb(th.IsLight ? 210 : 50, 255, 255, 255), Math.Max(1, s))) using (var p = Draw.Round(RectangleF.Inflate(r, -s / 2, -s / 2), d - s)) g.DrawPath(pen, p);
                 }
