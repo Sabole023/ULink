@@ -17,7 +17,7 @@
 | ⏱️ **Time left** | Hours and minutes, learned from how you actually play |
 | ⚡ **Charging while playing** | Time to full, plus how long you would get if you unplugged now |
 | 🌡️ **Temperature** | Read from the sensor inside the controller |
-| 🎧 **Other devices** | Headphones, watches, mice and anything else that reports a battery to Windows |
+| 🎧 **Other devices** | Headphones, watches, mice and anything else that reports a battery to Windows, grouped by Bluetooth, wireless and wired |
 | 📌 **Pin one** | Choose which device sits on the taskbar |
 | 🏁 **Runs at startup** | On by default, with a switch in Settings |
 | 🖥️ **Every display** | Appears on the taskbar of each monitor, with a switch in Settings |

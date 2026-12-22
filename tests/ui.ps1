@@ -22,8 +22,9 @@ function Check($ok, $what) { if ($ok) { "ok    $what" } else { "FAIL  $what"; $s
 $bad = 0
 $w = Bar; Check $w "read-out on the taskbar"; Click (($w[0] + $w[2]) / 2) (($w[1] + $w[3]) / 2)
 Check (Panel) "panel opens"; Shot home
-ClickPanel 286 487; Check ((Get-Content $cfg) -contains 'pin=d2') "headset pinned"; Shot pinned
-ClickPanel 91 646; ClickPanel 274 90; Check ((Get-Content $cfg) -contains 'lang=vi') "language switched"; Shot settings
+ClickPanel 170 600; Check ((Get-Content $cfg) -contains 'group.wireless=1') "group opens"; ClickPanel 170 600; Check ((Get-Content $cfg) -contains 'group.wireless=0') "group closes"
+ClickPanel 286 512; Check ((Get-Content $cfg) -contains 'pin=d2') "headset pinned"; Shot pinned
+ClickPanel 91 660; ClickPanel 274 90; Check ((Get-Content $cfg) -contains 'lang=vi') "language switched"; Shot settings
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 function Startup { (Get-ItemProperty $run -ErrorAction SilentlyContinue).ULink }
 ClickPanel 290 282; Check (Startup) "startup switch on"
@@ -40,13 +41,13 @@ Add-Type 'using System;using System.Runtime.InteropServices;public class F{
 public static IntPtr Make(){var c=new C{p=GetProcAddress(GetModuleHandleW("user32.dll"),"DefWindowProcW"),n="Shell_SecondaryTrayWnd",br=(IntPtr)6};RegisterClassW(ref c);return CreateWindowExW(0x08000088,"Shell_SecondaryTrayWnd","",0x90000000,0,100,600,48,IntPtr.Zero,IntPtr.Zero,IntPtr.Zero,IntPtr.Zero);}}'
 function Second { foreach ($w in [U]::Windows($p.Id)) { if (($w[3] - $w[1]) -lt 100 -and $w[1] -eq 100) { return ,$w } } }
 $f = [F]::Make(); Start-Sleep 1
-$w = Bar; Click (($w[0] + $w[2]) / 2) (($w[1] + $w[3]) / 2); ClickPanel 91 646; ClickPanel 290 186; ClickPanel 290 186
+$w = Bar; Click (($w[0] + $w[2]) / 2) (($w[1] + $w[3]) / 2); ClickPanel 91 660; ClickPanel 290 186; ClickPanel 290 186
 $w = Second; Check $w "read-out on the second taskbar"; Check ((@([U]::Windows($p.Id) | ? { $_[3] - $_[1] -lt 100 })).Count -eq 2) "still on the main taskbar too"
 Click (($w[0] + $w[2]) / 2) 124; Check (Panel) "second taskbar opens the panel"; Shot second
-ClickPanel 91 646; ClickPanel 290 186; Check (!(Second)) "every-display switch off"; ClickPanel 290 186; Check (Second) "every-display switch on"
+ClickPanel 91 660; ClickPanel 290 186; Check (!(Second)) "every-display switch off"; ClickPanel 290 186; Check (Second) "every-display switch on"
 [void][F]::DestroyWindow($f); ClickPanel 290 234; ClickPanel 290 234; Check (!(Second)) "goes away with the display"
 ClickPanel 312 31
-$w = Bar; Click (($w[0] + $w[2]) / 2) (($w[1] + $w[3]) / 2); ClickPanel 253 646; Start-Sleep 2; Check $p.HasExited "exit works"
+$w = Bar; Click (($w[0] + $w[2]) / 2) (($w[1] + $w[3]) / 2); ClickPanel 253 660; Start-Sleep 2; Check $p.HasExited "exit works"
 if (!$p.HasExited) { Stop-Process $p }
 function Live { $q = Start-Process .\ULink.exe -PassThru; Start-Sleep 5; Stop-Process $q; Start-Sleep 1 }
 Live; Check (!(Startup)) "stays off after a restart"

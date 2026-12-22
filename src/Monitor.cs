@@ -7,7 +7,7 @@ namespace ULink
     /// <summary>One row for the UI.</summary>
     class Item
     {
-        public string Id, Name, Link, Problem; public Kind Kind; public Power Power;
+        public string Id, Name, Link, Problem; public Kind Kind; public Link Group; public Power Power;
         public int? Percent, RawTemp; public double? Celsius;
         public double? Minutes;                 // to empty, or to full while Filling
         public double? Unplugged;               // to empty if the cable were pulled now
@@ -78,7 +78,7 @@ namespace ULink
 
         public Item Other(OtherDevice o, DateTime now)
         {
-            var it = new Item { Id = o.Id, Name = o.Name, Kind = o.Kind, Percent = o.Percent, Link = o.Bluetooth ? "Bluetooth" : "USB" };
+            var it = new Item { Id = o.Id, Name = o.Name, Kind = o.Kind, Percent = o.Percent, Group = o.Link, Link = o.Link == ULink.Link.Bluetooth ? "Bluetooth" : o.Link == ULink.Link.Wireless ? "2.4 GHz" : "USB" };
             if (!o.Percent.HasValue) return it;
             Estimator e; Pair p;
             if (!est.TryGetValue(o.Id, out p))

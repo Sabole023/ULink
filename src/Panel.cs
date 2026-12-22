@@ -164,7 +164,13 @@ namespace ULink
             Item pad = items.Find(i => i.IsPad && i.Id == pinned) ?? items.Find(i => i.IsPad && i.Percent.HasValue) ?? items.Find(i => i.IsPad);
             var rest = items.FindAll(i => i != pad); bool ok = pad != null && pad.Percent.HasValue;
             float y = ok ? 352 : 306;
-            if (dry) return y + (ok ? 68 : 0) + 44 + (rest.Count == 0 ? 34 : rest.Count * 46) + (rest.Exists(i => i.Id == open) ? 22 : 0) + 14 + 60;
+            if (dry)
+            {
+                y += (ok ? 68 : 0) + 34; if (rest.Count == 0) y += 34;
+                foreach (Item i in rest) if (i.IsPad) y += RowHeight(i);
+                foreach (Link k in Links) { var l = rest.FindAll(i => !i.IsPad && i.Group == k); if (l.Count == 0) continue; y += 40; if (IsOpen(k, l)) foreach (Item i in l) y += RowHeight(i); }
+                return y + 8 + 60;
+            }
 
             foreach (float r in new[] { 156f, 122f })
                 using (var b = new LinearGradientBrush(new RectangleF(0, 40, W, 200), Color.FromArgb(th.IsLight ? 90 : 20, th.IsLight ? Color.FromArgb(r > 130 ? 196 : 246, r > 130 ? 212 : 249, 255) : Color.FromArgb(120, 160, 255)), Color.FromArgb(0, th.Bottom), 90f))
@@ -216,10 +222,17 @@ namespace ULink
                 }
 
                 using (var p = new Pen(th.Edge, 1)) g.DrawLine(p, 16, y, 324, y);
-                Draw.Text(g, L.T("Devices", "Thiết bị khác"), mid, th.Dim, 18, y + 12); y += 44;
+                Draw.Text(g, L.T("Devices", "Thiết bị khác"), mid, th.Dim, 18, y + 9); y += 34;
                 if (rest.Count == 0) { Draw.Text(g, L.T("No other devices connected", "Không có thiết bị nào khác"), small, th.Dim, 18, y); y += 34; }
-                foreach (Item i in rest) y += Row(g, i, y, pinned, strong, small);
-                y += 14;
+                foreach (Item i in rest) if (i.IsPad) y += Row(g, i, y, pinned, strong, small);
+                foreach (Link k in Links)
+                {
+                    var l = rest.FindAll(i => !i.IsPad && i.Group == k); if (l.Count == 0) continue;
+                    bool wide = IsOpen(k, l); GroupHead(g, k, l, y, wide, small); y += 36;
+                    if (wide) foreach (Item i in l) y += Row(g, i, y, pinned, strong, small);
+                    y += 4;
+                }
+                y += 8;
                 Footer(g, y, mid);
                 return y + 60;
             }
@@ -242,11 +255,25 @@ namespace ULink
             Draw.Symbol(g, "pin", on ? Color.White : th.Dim, x + 6.5f, y + 6.5f, 15);
         }
 
+        static readonly Link[] Links = { Link.Bluetooth, Link.Wireless, Link.Wired, Link.Parts };
+        /// <summary>Groups open by themselves when they have a battery to show; after a click they stay the way they were left.</summary>
+        bool IsOpen(Link k, List<Item> l) { return store.Flag("group." + k.ToString().ToLowerInvariant(), l.Exists(i => i.Percent.HasValue)); }
+        void GroupHead(Graphics g, Link k, List<Item> l, float y, bool wide, Font small)
+        {
+            string name = k == Link.Bluetooth ? "Bluetooth" : k == Link.Wireless ? L.T("Wireless 2.4 GHz", "Không dây 2.4 GHz") : k == Link.Wired ? L.T("Wired", "Có dây") : L.T("Adapters and PC parts", "Bộ thu và linh kiện máy");
+            var r = new RectangleF(16, y, 308, 34); Draw.Fill(g, th.Card, r, 14);
+            Area(g, r, 14, null, delegate { store.Set("group." + k.ToString().ToLowerInvariant(), !wide); Relayout(); });
+            if (k == Link.Wired) Draw.Icon(g, Kind.Other, th.Dim, 26, y + 9, 16); else Draw.Symbol(g, k.ToString(), th.Dim, 26, y + 9, 16);
+            using (var f = Draw.Font(12.5f, true)) Draw.Text(g, name, f, th.Text, 52, y + 8);
+            string n = l.Count.ToString(); Draw.Text(g, n, small, th.Dim, 296 - Draw.Width(g, n, small), y + 9); Draw.Symbol(g, wide ? "down" : "right", th.Dim, 303, y + 10, 14);
+        }
+
+        float RowHeight(Item i) { return i.Id == open ? 66 : 44; }
         float Row(Graphics g, Item i, float y, string pinned, Font strong, Font small)
         {
-            bool has = i.Percent.HasValue, wide = i.Id == open; float h = wide ? 68 : 46;
+            bool has = i.Percent.HasValue, wide = i.Id == open; float h = RowHeight(i);
             Area(g, new RectangleF(10, y, 320, h), 14, null, delegate { open = wide ? null : i.Id; Relayout(); });
-            Draw.Icon(g, i.Kind, th.Text, 22, y + 11, 24); Draw.Symbol(g, wide ? "down" : "right", th.Dim, 306, y + 15, 16);
+            Draw.Icon(g, i.Kind, th.Text, 26, y + 11, 22); Draw.Symbol(g, wide ? "down" : "right", th.Dim, 306, y + 15, 16);
             float right = 300;
             using (var name = Draw.Font(13.5f, false))
             {
@@ -255,7 +282,7 @@ namespace ULink
                     PinButton(g, i, 272, y + 9, pinned); Draw.Battery(g, new RectangleF(237, y + 16, 28, 14), i.Percent.Value, th.Dim, i.Low || i.Percent <= 20 ? th.Red : th.Green, 1.2f);
                     string v = i.Percent + "%"; right = 231 - Draw.Width(g, v, strong); Draw.Text(g, v, strong, i.Low ? th.Red : th.Text, right, y + 13);
                 }
-                else { string v = L.T("No battery info", "Không báo pin"); right -= Draw.Width(g, v, small); Draw.Text(g, v, small, th.Dim, right, y + 15); }
+                else if (i.IsPad || i.Group == Link.Bluetooth || i.Group == Link.Wireless) { string v = L.T("No battery info", "Không báo pin"); right -= Draw.Width(g, v, small); Draw.Text(g, v, small, th.Dim, right, y + 15); }
                 Draw.Text(g, Draw.Fit(g, i.Name, name, right - 68), name, th.Text, 60, y + 13);
             }
             if (wide)

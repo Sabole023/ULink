@@ -102,7 +102,9 @@ namespace ULink
             s.Calibrate("x", 20, 25); Ok(Near(s.Celsius("x", 28), 33, 0.01), "one-point calibration");
             s.Calibrate("x", 30, 30); Ok(Near(s.Celsius("x", 40), 35, 0.01) && Near(s.Celsius("x", 20), 25, 0.01), "two-point calibration");
 
-            Ok(OtherDevices.Guess("Galaxy Watch6", "") == Kind.Watch && OtherDevices.Guess("WH-1000XM5", "") == Kind.Headphones && OtherDevices.Guess("Foo", " MEDIA") == Kind.Headphones, "device kinds");
+            Ok(OtherDevices.Guess("Galaxy Watch6", "") == Kind.Watch && OtherDevices.Guess("WH-1000XM5", "") == Kind.Headphones && OtherDevices.Guess("Foo", " MEDIA") == Kind.Headphones && OtherDevices.Guess("DGM20 USB Microphone", " MEDIA") == Kind.Mic && OtherDevices.Guess("USB Headphones", "") == Kind.Headphones, "device kinds");
+            Ok(OtherDevices.HowLinked("DGM20 USB Microphone", " USB MEDIA", "") == Link.Wired && OtherDevices.HowLinked("Pulsar X2H Wired Medium", " USB", "") == Link.Wired && OtherDevices.HowLinked("Wireless 2.4G Dongle", " USB", "") == Link.Wireless
+                && OtherDevices.HowLinked("TP-Link UB500 Adapter", " Bluetooth", "") == Link.Parts && OtherDevices.HowLinked("ITE Device", " HIDClass", @" USB\VID_048D&PID_5702") == Link.Parts, "device groups");
             Ok(new Item { Minutes = 382 }.Time == "6h 22m" && new Item { Minutes = 41 }.Time == "41m", "time text");
             L.Vi = true; Ok(new Item { Minutes = 382 }.Time == "6 giờ 22 phút", "vietnamese time text"); L.Vi = false;
             var ps = new Store(null); var pl = Program.Demo(); Ok(Strip.PinnedId(ps, pl) == "d1", "controller is pinned by default"); ps.Set("pin", "d2"); Ok(Strip.PinnedId(ps, pl) == "d2", "only the chosen device is pinned");
@@ -117,13 +119,14 @@ namespace ULink
                 Theme.Taskbar(); Theme.Apps();
             }
             if (folder == null) return;
+            Func<List<Item>> desk = () => { var l = Program.Demo().GetRange(0, 2); foreach (var d in new[] { "DGM20 USB Microphone", "ITE Device", "Pulsar X2H Wired Medium", "TP-Link UB500 Adapter", "Wireless 2.4G Dongle" }) l.Add(new Item { Id = d, Name = d, Link = "USB", Kind = OtherDevices.Guess(d, ""), Group = OtherDevices.HowLinked(d, "", d.StartsWith("ITE") ? "VID_048D" : "") }); return l; };
             Func<List<Item>> charging = () => { var l = Program.Demo(); l.RemoveRange(2, 2); Item c = l[0]; c.Power = Power.Charging; c.Cable = c.Filling = true; c.Link = "USB"; c.Minutes = 78; c.Unplugged = 347; c.Exact = 58.4; c.Percent = 58; c.Celsius = null; return l; };
             foreach (bool light in new[] { false, true })
             {
                 var th = new Theme(light); string k = light ? "light" : "dark";
                 Shot(folder, "home-" + k, Program.Demo(), th, Page.Home, "d1"); Shot(folder, "settings-" + k, Program.Demo(), th, Page.Settings, null);
                 L.Vi = true; Shot(folder, "vi-charging-" + k, charging(), th, Page.Home, "d1"); Shot(folder, "vi-settings-" + k, Program.Demo(), th, Page.Settings, null); L.Vi = false;
-                Shot(folder, "temp-" + k, Program.Demo(), th, Page.Temperature, null); Shot(folder, "none-" + k, new List<Item>(), th, Page.Home, null);
+                Shot(folder, "desk-" + k, desk(), th, Page.Home, "d1"); Shot(folder, "temp-" + k, Program.Demo(), th, Page.Temperature, null); Shot(folder, "none-" + k, new List<Item>(), th, Page.Home, null);
                 foreach (var i in new[] { Program.Demo()[0], charging()[0], Program.Demo()[1] })
                     using (var b = Strip.Render(i, th, 2, 96, false))
                     using (var c = new Bitmap(b.Width, b.Height)) using (var g = Graphics.FromImage(c)) { g.Clear(light ? Color.FromArgb(226, 232, 250) : Color.FromArgb(28, 30, 34)); g.DrawImage(b, 0, 0, b.Width, b.Height); c.Save(Path.Combine(folder, "strip-" + k + "-" + i.Percent + ".png")); }
@@ -131,7 +134,7 @@ namespace ULink
         }
         static void Shot(string folder, string name, List<Item> l, Theme th, Page p, string pin)
         {
-            var st = new Store(null); if (pin != null) st.Set("pin", pin); if (L.Vi) st.Set("lang", "vi");
+            var st = new Store(null); if (pin != null) st.Set("pin", pin); if (L.Vi) st.Set("lang", "vi"); if (name.StartsWith("desk")) st.Set("group.wired", true);
             using (var panel = new DetailPanel(st)) using (var b = panel.Snapshot(l, th, 2, p)) b.Save(Path.Combine(folder, name + ".png"));
         }
     }

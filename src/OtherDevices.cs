@@ -3,9 +3,10 @@ using System.Collections.Generic;
 
 namespace ULink
 {
-    enum Kind { Pad, Headphones, Watch, Phone, Mouse, Keyboard, Other }
+    enum Kind { Pad, Headphones, Watch, Phone, Mouse, Keyboard, Mic, Other }
+    enum Link { Bluetooth, Wireless, Wired, Parts }
 
-    class OtherDevice { public string Id, Name; public int? Percent; public bool Bluetooth; public Kind Kind; }
+    class OtherDevice { public string Id, Name; public int? Percent; public Link Link; public Kind Kind; }
 
     /// <summary>
     /// Lists external USB devices and connected Bluetooth devices. The percentage is the one Windows itself
@@ -23,7 +24,7 @@ namespace ULink
         static readonly PropKey Class = new PropKey("A45C254E-DF1C-4EFD-8020-67D146A850E0", 9);
         static readonly Guid ThisPc = new Guid("00000000-0000-0000-FFFF-FFFFFFFFFFFF");
 
-        class Group { public string Name, Classes = ""; public int Rank = 9; public int? Pct; public bool Bt, Usb, Pad, Hub; public bool? On; }
+        class Group { public string Name, Classes = "", Ids = ""; public int Rank = 9; public int? Pct; public bool Bt, Usb, Pad, Hub; public bool? On; }
 
         public static List<OtherDevice> Read()
         {
@@ -46,6 +47,7 @@ namespace ULink
                         if ((Native.PropText(node, Service) ?? "").ToUpperInvariant().StartsWith("USBHUB")) g.Hub = true;
                     }
                     else g.Bt = true;
+                    g.Ids += " " + up;
                     g.Classes += " " + Native.PropText(node, Class);
 
                     byte[] b = Native.Prop(node, Battery);
@@ -68,19 +70,30 @@ namespace ULink
                 Group g = kv.Value;
                 if (g.Pad || g.Name == null || (g.Hub && g.Pct == null)) continue;
                 if (!g.Usb && g.On != true) continue; // paired but not connected right now
-                list.Add(new OtherDevice { Id = kv.Key.ToString("N"), Name = g.Name, Percent = g.Pct, Bluetooth = !g.Usb, Kind = Guess(g.Name, g.Classes) });
+                list.Add(new OtherDevice { Id = kv.Key.ToString("N"), Name = g.Name, Percent = g.Pct, Link = g.Usb ? HowLinked(g.Name, g.Classes, g.Ids) : Link.Bluetooth, Kind = Guess(g.Name, g.Classes) });
             }
             list.Sort((a, b) => a.Percent.HasValue != b.Percent.HasValue ? (a.Percent.HasValue ? -1 : 1) : string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase));
             return list;
+        }
+
+        /// <summary>Sorts a USB device: a 2.4 GHz receiver, a part of the PC (radio adapters, lighting controllers), or simply wired.</summary>
+        public static Link HowLinked(string name, string classes, string ids)
+        {
+            string n = name.ToLowerInvariant(), c = (classes + " ").ToLowerInvariant();
+            if (c.Contains(" bluetooth ") || c.Contains(" net ") || ids.Contains("VID_048D")) return Link.Parts; // 048D: ITE board controllers
+            if (Has(n, "wireless", "2.4g", "dongle", "receiver", "lightspeed", "unifying") && !n.Contains("wired")) return Link.Wireless;
+            if (Has(n, "bluetooth", "wi-fi", "wifi", "wlan", "adapter", "card reader")) return Link.Parts;
+            return Link.Wired;
         }
 
         public static Kind Guess(string name, string classes)
         {
             string n = name.ToLowerInvariant(), c = classes.ToLowerInvariant();
             if (Has(n, "watch", "band", "garmin", "amazfit", "fitbit")) return Kind.Watch;
+            if (Has(n, "microphone", " mic")) return Kind.Mic;
             if (Has(n, "headset", "headphone", "earbud", "buds", "airpods", "tai nghe", "wh-1000", "wf-1000")) return Kind.Headphones;
             if (Has(n, "phone", "galaxy", "pixel", "redmi")) return Kind.Phone;
-            if (n.Contains("mouse")) return Kind.Mouse;
+            if (Has(n, "mouse", "pulsar x", "deathadder", "viper", "superlight", "mx master")) return Kind.Mouse;
             if (n.Contains("keyboard")) return Kind.Keyboard;
             if (c.Contains("wpd")) return Kind.Phone;
             if (c.Contains("media") || c.Contains("audio")) return Kind.Headphones;

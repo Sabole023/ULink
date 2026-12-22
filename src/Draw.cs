@@ -112,6 +112,9 @@ namespace ULink
                     case "clock": g.DrawEllipse(p, 1.5f, 1.5f, 13, 13); g.DrawLines(p, new[] { new PointF(8, 4.5f), new PointF(8, 8.3f), new PointF(10.8f, 8.3f) }); break;
                     case "power": g.DrawArc(p, 2, 2.4f, 12, 12, -58, 296); g.DrawLine(p, 8, 1, 8, 7.4f); break;
                     case "bolt": g.FillPolygon(b, new[] { new PointF(9.5f, 0.5f), new PointF(3, 9.2f), new PointF(7.2f, 9.2f), new PointF(6.2f, 15.5f), new PointF(13, 6.4f), new PointF(8.6f, 6.4f) }); break;
+                    case "Bluetooth": g.DrawLines(p, new[] { new PointF(4, 4.6f), new PointF(11.4f, 11.2f), new PointF(8, 14.6f), new PointF(8, 1.4f), new PointF(11.4f, 4.8f), new PointF(4, 11.4f) }); break;
+                    case "Wireless": g.FillEllipse(b, 6.9f, 11.2f, 2.2f, 2.2f); g.DrawArc(p, 4.6f, 7.4f, 6.8f, 6.8f, -140, 100); g.DrawArc(p, 1.4f, 3.6f, 13.2f, 13.2f, -140, 100); break;
+                    case "Parts": g.DrawRectangle(p, 4, 4, 8, 8); foreach (float q in new[] { 6f, 10f }) { g.DrawLine(p, q, 1.5f, q, 4); g.DrawLine(p, q, 12, q, 14.5f); g.DrawLine(p, 1.5f, q, 4, q); g.DrawLine(p, 12, q, 14.5f, q); } break;
                     case "minus": g.DrawLine(p, 3, 8, 13, 8); break;
                     case "plus": g.DrawLine(p, 3, 8, 13, 8); g.DrawLine(p, 8, 3, 8, 13); break;
                     case "pin":
@@ -161,6 +164,8 @@ namespace ULink
                     case Kind.Watch:
                         g.DrawEllipse(p, 3.5f, 3.5f, 9f, 9f); g.DrawLines(p, new[] { new PointF(8, 6), new PointF(8, 8.2f), new PointF(9.6f, 9) });
                         g.DrawLine(p, 6, 1.2f, 10, 1.2f); g.DrawLine(p, 6, 14.8f, 10, 14.8f); break;
+                    case Kind.Mic:
+                        using (var r = Round(new RectangleF(5.4f, 1, 5.2f, 8.6f), 5.2f)) g.DrawPath(p, r); g.DrawArc(p, 3, 3.6f, 10, 9, 0, 180); g.DrawLine(p, 8, 12.6f, 8, 15); g.DrawLine(p, 5.6f, 15, 10.4f, 15); break;
                     case Kind.Phone: using (var r = Round(new RectangleF(4, 1, 8, 14), 3)) g.DrawPath(p, r); g.DrawLine(p, 7, 12.6f, 9, 12.6f); break;
                     case Kind.Mouse: using (var r = Round(new RectangleF(4, 1.5f, 8, 13), 8)) g.DrawPath(p, r); g.DrawLine(p, 8, 4, 8, 6.4f); break;
                     case Kind.Keyboard:

@@ -45,7 +45,7 @@ namespace ULink
                 new Item { Id = "d1", Name = "DualSense", Kind = Kind.Pad, Link = "Bluetooth", Power = Power.Discharging, Percent = 74, Exact = 73.6, Error = 1, Playing = true, RawTemp = 31, Celsius = 31, Minutes = 347, Learned = true },
                 new Item { Id = "d2", Name = "WH-1000XM5", Kind = Kind.Headphones, Link = "Bluetooth", Percent = 60, Exact = 60, Minutes = 905, Learned = true },
                 new Item { Id = "d3", Name = "Galaxy Watch6", Kind = Kind.Watch, Link = "Bluetooth", Percent = 20 },
-                new Item { Id = "d4", Name = "USB Receiver", Kind = Kind.Other, Link = "USB" } };
+                new Item { Id = "d4", Name = "USB Receiver", Kind = Kind.Other, Group = Link.Wireless, Link = "2.4 GHz" } };
         }
     }
 
