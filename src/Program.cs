@@ -10,7 +10,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("ULink")]
 [assembly: AssemblyProduct("ULink")]
 [assembly: AssemblyDescription("DualSense and device battery on the Windows 11 taskbar")]
-[assembly: AssemblyVersion("1.5.1.0")]
+[assembly: AssemblyVersion("1.5.2.0")]
 
 namespace ULink
 {
@@ -29,9 +29,9 @@ namespace ULink
         static int Main(string[] a)
         {
             if (a.Length > 0 && a[0] == "--selftest") return SelfTest.Run(a.Length > 1 ? a[1] : null);
-            bool first, again; using (new Mutex(true, "ULink.single", out first))
+            bool first, again; using (var single = new Mutex(true, "ULink.single", out first))
             {
-                if (!first) return 0;
+                if (!first && !TakeOver(single)) return 0;
                 Native.EnableDpi(); Application.EnableVisualStyles();
                 Application.ThreadException += (o, e) => Log(e.Exception);
                 using (var app = new App(new Store(Path.Combine(Dir, "settings.txt")), a.Length > 0 && a[0] == "--demo")) { Application.Run(app); again = app.Restart; }
@@ -39,6 +39,26 @@ namespace ULink
             // Only now, with the single-instance lock released, may the new version start.
             if (again) System.Diagnostics.Process.Start(Application.ExecutablePath);
             return 0;
+        }
+
+        /// <summary>
+        /// Another ULink is running. If it is an older version, this one replaces it, so opening a new download just works.
+        /// </summary>
+        static bool TakeOver(Mutex single)
+        {
+            bool older = false; int me = System.Diagnostics.Process.GetCurrentProcess().Id;
+            foreach (var p in System.Diagnostics.Process.GetProcesses())
+                using (p)
+                    try
+                    {
+                        if (p.Id == me || !p.ProcessName.StartsWith("ULink", StringComparison.OrdinalIgnoreCase)) continue;
+                        var v = p.MainModule.FileVersionInfo;
+                        if (v.ProductName != "ULink" || new Version(v.FileMajorPart, v.FileMinorPart, v.FileBuildPart) >= Updater.Current) continue;
+                        p.Kill(); p.WaitForExit(5000); older = true;
+                    }
+                    catch (System.ComponentModel.Win32Exception) { } catch (InvalidOperationException) { } // not ours to look at, or already gone
+            if (!older) return false;
+            try { return single.WaitOne(5000); } catch (AbandonedMutexException) { return true; }
         }
 
         public static List<Item> Demo()

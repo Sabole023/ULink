@@ -53,8 +53,8 @@ namespace ULink
             ThreadPool.QueueUserWorkItem(delegate
             {
                 try { Work(asked); }
-                catch (WebException) { if (asked) Say(L.T("Can't reach GitHub", "Không kết nối được"), 8); }
-                catch (UnauthorizedAccessException) { Say(L.T("Folder is read-only", "Thư mục không cho ghi"), 12); }
+                catch (WebException) { if (asked) Say(L.T("GitHub is offline", "Không kết nối được"), 8); }
+                catch (UnauthorizedAccessException) { Say(L.T("Folder is locked", "Không ghi được file"), 12); }
                 catch (Exception e) { Program.Log(e); if (asked) Say(L.T("Update failed", "Cập nhật lỗi"), 8); }
                 finally { Interlocked.Exchange(ref busy, 0); }
             });
@@ -69,7 +69,7 @@ namespace ULink
             if (rel == null || rel.Version <= Current) { if (asked) Say(L.T("Up to date", "Đã mới nhất"), 6); return; }
             if (!mayInstall) { Say(rel.Tag, 8); return; }
 
-            Say(L.T("Updating to ", "Đang cập nhật ") + rel.Version.ToString(2) + "…", 180);
+            Say(L.T("Updating…", "Đang cập nhật…"), 180);
             string fresh = Beside(exe, ".new"), old = Beside(exe, ".old");
             try
             {
@@ -79,7 +79,7 @@ namespace ULink
                 try { File.Move(fresh, exe); } catch { File.Move(old, exe); throw; }
             }
             finally { try { File.Delete(fresh); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
-            Ready = true; Say(L.T("Restarting…", "Đang khởi động lại…"), 60);
+            Ready = true; Say(L.T("Restarting…", "Đang mở lại…"), 60);
         }
 
         static WebResponse Open(string url)

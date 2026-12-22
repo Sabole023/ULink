@@ -147,11 +147,11 @@ namespace ULink
         {
             using (var f = Draw.Font(17, true))
             {
-                if (title == null) { Pic(g, "logo.png", 20, 14, 34, 34); Draw.Text(g, "ULink", f, th.Text, 62, 19); }
+                if (title == null) { Pic(g, "logo.png", 20, 14, 34, 34); float w = Draw.Text(g, "ULink", f, th.Text, 62, 19); using (var v = Draw.Font(11.5f, false)) Draw.Text(g, "v" + Updater.Current, v, th.Dim, 62 + w + 7, 19 + Draw.Ascent(f) - Draw.Ascent(v)); }
                 else { Area(g, new RectangleF(14, 15, 32, 32), 10, L.T("Back", "Quay lại"), delegate { Go(Page.Home); }); Draw.Symbol(g, "back", th.Text, 22, 23, 16); Draw.Text(g, title, f, th.Text, 56, 19); }
             }
             string st = Status();
-            if (st != null) using (var f = Draw.Font(11.5f, false)) { st = Draw.Fit(g, st, f, 128); Draw.Text(g, st, f, th.Dim, 256 - Draw.Width(g, st, f), 23); }
+            if (st != null) using (var f = Draw.Font(11.5f, false)) { st = Draw.Fit(g, st, f, 102); Draw.Text(g, st, f, th.Dim, 256 - Draw.Width(g, st, f), 23); }
             Area(g, new RectangleF(262, 15, 32, 32), 10, L.T("Check for updates", "Kiểm tra bản mới"), delegate { if (RefreshWanted != null) RefreshWanted(); }); Draw.Symbol(g, "refresh", th.Text, 269, 22, 18);
             Area(g, new RectangleF(296, 15, 32, 32), 10, L.T("Close", "Đóng"), Hide); Draw.Symbol(g, "close", th.Text, 303, 22, 18);
         }
