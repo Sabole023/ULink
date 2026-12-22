@@ -286,7 +286,7 @@ namespace ULink
                 if (pad == null) { Draw.Center(g, L.T("Connect the controller first", "Hãy kết nối tay cầm trước"), f, th.Dim, 170, 120); return; }
                 Draw.Center(g, pad.Celsius.HasValue ? Math.Round(pad.Celsius.Value) + "°C" : "–", big, th.Text, 170, 66);
                 Draw.Center(g, L.T("Inside the controller · sensor value ", "Bên trong tay cầm · số thô ") + pad.RawTemp, small, th.Dim, 170, 120);
-                float y = Wrap(g, L.T("Sony doesn't publish the unit of this sensor, so ULink needs one real temperature. Leave the controller off for 30 minutes, turn it on, then enter the room temperature right away.\n\nRepeating this in a much warmer or cooler room makes it more accurate.", "Sony không công bố đơn vị của cảm biến này, nên ULink cần một nhiệt độ thật. Để tay cầm tắt 30 phút, bật lên rồi nhập ngay nhiệt độ phòng.\n\nLàm lại ở phòng nóng hoặc lạnh hơn hẳn thì số đo sẽ chính xác hơn."), f, 22, 152, 296) + 18;
+                Wrap(g, L.T("Sony doesn't publish the unit of this sensor, so ULink needs one real temperature. Leave the controller off for 30 minutes, turn it on, then enter the room temperature right away.\n\nRepeating this in a much warmer or cooler room makes it more accurate.", "Sony không công bố đơn vị của cảm biến này, nên ULink cần một nhiệt độ thật. Để tay cầm tắt 30 phút, bật lên rồi nhập ngay nhiệt độ phòng.\n\nLàm lại ở phòng nóng hoặc lạnh hơn hẳn thì số đo sẽ chính xác hơn."), f, 22, 152, 296); float y = 320;
                 for (int n = 0; n < 2; n++)
                 {
                     double step = n == 0 ? -0.5 : 0.5; var r = new RectangleF(n == 0 ? 70 : 226, y, 44, 44); Draw.Fill(g, th.Card, r, 44);

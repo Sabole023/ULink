@@ -25,7 +25,7 @@ Check (Panel) "panel opens"; Shot home
 ClickPanel 286 487; Check ((Get-Content $cfg) -contains 'pin=d2') "headset pinned"; Shot pinned
 ClickPanel 91 646; ClickPanel 274 90; Check ((Get-Content $cfg) -contains 'lang=vi') "language switched"; Shot settings
 ClickPanel 30 31; ClickPanel 200 380; Shot temperature
-ClickPanel 248 412; ClickPanel 170 468; Check (@((Get-Content $cfg) -match '^cal\.t1\.d1=').Count -eq 1) "temperature saved"
+ClickPanel 248 342; ClickPanel 170 398; Check (@((Get-Content $cfg) -match '^cal\.t1\.d1=').Count -eq 1) "temperature saved"
 ClickPanel 312 31; Check (!(Panel)) "panel closes"
 $w = Bar; Click (($w[0] + $w[2]) / 2) (($w[1] + $w[3]) / 2); ClickPanel 253 646; Start-Sleep 2; Check $p.HasExited "exit works"
 if (!$p.HasExited) { Stop-Process $p }
