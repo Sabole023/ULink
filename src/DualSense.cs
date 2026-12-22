@@ -101,7 +101,7 @@ namespace ULink
             IntPtr h = Native.CreateFileW(path, 0xC0000000, 3, IntPtr.Zero, 3, 0x40000000, IntPtr.Zero);
             if (h == new IntPtr(-1))
             {
-                res.Problem = "Ứng dụng khác đang giữ tay cầm";
+                res.Problem = L.T("Another app is holding the controller", "Ứng dụng khác đang giữ tay cầm");
                 string known; if (ids.TryGetValue(path, out known)) res.Id = known;
                 return res;
             }
@@ -126,13 +126,13 @@ namespace ULink
                     if (res.State != null) return res;
                     if (r[0] == 0x01 && !asked)
                     {
-                        if (!allowFullMode) { res.Problem = "Bluetooth rút gọn: không có dữ liệu pin"; return res; }
+                        if (!allowFullMode) { res.Problem = L.T("Turn on battery reading over Bluetooth in Settings", "Hãy bật đọc pin qua Bluetooth trong Cài đặt"); return res; }
                         // Reading the calibration report makes the controller send full reports.
                         var f = new byte[Math.Max(featLen, 41)]; f[0] = 0x05;
                         Native.HidD_GetFeature(h, f, f.Length); asked = true;
                     }
                 }
-                res.Problem = "Tay cầm chưa gửi dữ liệu";
+                res.Problem = L.T("Waiting for the controller", "Đang chờ tay cầm gửi dữ liệu");
                 return res;
             }
             finally { Native.CloseHandle(h); }

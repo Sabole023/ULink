@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 600 420">
+<defs>
+ <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#eef2ff"/><stop offset="1" stop-color="#b9c6ee"/></linearGradient>
+ <linearGradient id="grip" x1="0" y1="0" x2=".5" y2="1"><stop offset="0" stop-color="#3d8bff"/><stop offset="1" stop-color="#0b3fd0"/></linearGradient>
+ <linearGradient id="bump" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f7bff"/><stop offset="1" stop-color="#0a36b4"/></linearGradient>
+ <radialGradient id="well" cx=".5" cy=".4" r=".6"><stop offset=".55" stop-color="#1b2550"/><stop offset="1" stop-color="#0c1230"/></radialGradient>
+ <radialGradient id="cap" cx=".42" cy=".3" r=".8"><stop offset="0" stop-color="#5b6796"/><stop offset=".5" stop-color="#2c3765"/><stop offset="1" stop-color="#141b3d"/></radialGradient>
+ <radialGradient id="btn" cx=".4" cy=".3" r=".8"><stop offset="0" stop-color="#6fb0ff"/><stop offset=".6" stop-color="#1f6bff"/><stop offset="1" stop-color="#0a3fd2"/></radialGradient>
+ <filter id="sh" x="-20%" y="-20%" width="140%" height="150%"><feGaussianBlur stdDeviation="13"/></filter>
+ <filter id="s2" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3.5"/></filter>
+ <filter id="s3" filterUnits="userSpaceOnUse" x="0" y="0" width="600" height="420"><feGaussianBlur stdDeviation="9"/></filter>
+ <path id="shape" d="M300 82 C262 82 236 62 178 62 C112 62 84 104 64 176 C44 250 30 320 58 350 C84 377 122 352 150 312 C168 286 188 276 224 276 L376 276 C412 276 432 286 450 312 C478 352 516 377 542 350 C570 320 556 250 536 176 C516 104 488 62 422 62 C364 62 338 82 300 82 Z"/>
+ <clipPath id="clip"><use xlink:href="#shape"/></clipPath>
+</defs>
+<use xlink:href="#shape" transform="translate(0 24)" fill="#1746c8" opacity=".42" filter="url(#sh)"/>
+<path d="M106 92 C122 48 150 36 188 36 C226 36 252 52 268 86 Z" fill="url(#bump)"/>
+<path d="M494 92 C478 48 450 36 412 36 C374 36 348 52 332 86 Z" fill="url(#bump)"/>
+<use xlink:href="#shape" fill="url(#body)"/>
+<g clip-path="url(#clip)">
+ <path d="M20 400 L20 262 C62 240 96 268 112 300 C124 326 132 350 120 400 Z" fill="url(#grip)"/>
+ <path d="M580 400 L580 262 C538 240 504 268 488 300 C476 326 468 350 480 400 Z" fill="url(#grip)"/>
+ <path d="M150 312 C168 286 188 276 224 276 L376 276 C412 276 432 286 450 312" fill="none" stroke="#6b7fc4" stroke-width="22" opacity=".45" filter="url(#s3)"/>
+ <use xlink:href="#shape" fill="none" stroke="#fff" stroke-width="9" opacity=".95" transform="translate(0 4)" filter="url(#s2)"/>
+</g>
+<use xlink:href="#shape" fill="none" stroke="#9fb0e4" stroke-width="1.6" opacity=".8"/>
+<!-- d-pad disc -->
+<circle cx="150" cy="150" r="43" fill="#c3cff2"/><circle cx="150" cy="148" r="42" fill="#f3f6ff"/>
+<path d="M139 119 q0-5 5-5 h12 q5 0 5 5 v18 h18 q5 0 5 5 v12 q0 5 -5 5 h-18 v18 q0 5 -5 5 h-12 q-5 0 -5-5 v-18 h-18 q-5 0 -5-5 v-12 q0-5 5-5 h18z" fill="url(#cap)"/>
+<!-- face buttons -->
+<g><g fill="#0a2a8c" opacity=".35" filter="url(#s2)"><circle cx="450" cy="122" r="16"/><circle cx="450" cy="186" r="16"/><circle cx="418" cy="154" r="16"/><circle cx="482" cy="154" r="16"/></g>
+<g fill="url(#btn)"><circle cx="450" cy="117" r="16"/><circle cx="450" cy="181" r="16"/><circle cx="418" cy="149" r="16"/><circle cx="482" cy="149" r="16"/></g></g>
+<!-- sticks -->
+<g id="stick"><circle cx="226" cy="224" r="45" fill="#c3cff2"/><circle cx="226" cy="221" r="43" fill="url(#well)"/><circle cx="226" cy="229" r="32" fill="#070b20" opacity=".7" filter="url(#s2)"/><circle cx="226" cy="217" r="32" fill="url(#cap)"/><circle cx="226" cy="217" r="21" fill="#1a2248"/><circle cx="226" cy="219" r="20" fill="#27315d"/></g>
+<use xlink:href="#stick" transform="translate(148 0)"/>
+<!-- centre: ULink mark -->
+<circle cx="300" cy="143" r="31" fill="#2f7bff" opacity=".45" filter="url(#s3)"/>
+<circle cx="300" cy="143" r="27" fill="#fff"/><circle cx="300" cy="143" r="27" fill="none" stroke="#b9c8f5" stroke-width="1.5"/>
+<g transform="translate(300 143) rotate(-45)" fill="none" stroke="#0a66ff" stroke-width="5" stroke-linecap="round"><path d="M-3 -6.5 H-9.5 a6.5 6.5 0 0 0 0 13 H-3"/><path d="M3 -6.5 H9.5 a6.5 6.5 0 0 1 0 13 H3"/><path d="M-6 0 H6"/></g>
+<rect x="246" y="112" width="20" height="8" rx="4" fill="#8fa3dc"/><rect x="334" y="112" width="20" height="8" rx="4" fill="#8fa3dc"/>
+</svg>

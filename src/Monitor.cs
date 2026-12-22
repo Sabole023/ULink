@@ -14,9 +14,8 @@ namespace ULink
         public double Exact, Error; public bool Learned, Playing, Cable, Filling;
         public bool IsPad { get { return Kind == Kind.Pad; } }
         public bool Low { get { return Percent <= 20 && Power == Power.Discharging; } }
-        public string Short { get { return Minutes == null ? null : Text(Minutes.Value, "g", "p"); } }
-        public string Long { get { return Minutes == null ? null : Text(Minutes.Value, " giờ ", " phút"); } }
-        public static string Text(double min, string h, string p) { int m = (int)Math.Round(min); return m < 60 ? m + p : m / 60 + h + (m % 60).ToString("00") + p; }
+        public string Time { get { return Minutes == null ? null : Span(Minutes.Value); } }
+        public static string Span(double min) { int m = (int)Math.Round(min); string h = L.T("h ", " giờ "), p = L.T("m", " phút"); return m < 60 ? m + p : m / 60 + h + m % 60 + p; }
     }
 
     class Monitor
@@ -61,7 +60,7 @@ namespace ULink
             if (r.State == null) return it;
             PadState s = r.State;
             it.Link = s.Bluetooth ? "Bluetooth" : "USB"; it.Power = s.Power; it.Cable = s.Cable; it.RawTemp = s.RawTemp; it.Celsius = store.Celsius(r.Id, s.RawTemp);
-            if (s.Power == Power.Error) { it.Problem = "Tay cầm báo lỗi pin / sạc"; return it; }
+            if (s.Power == Power.Error) { it.Problem = L.T("The controller reports a battery or charging fault", "Tay cầm báo lỗi pin hoặc sạc"); return it; }
 
             PadTrack t; if (!tracks.TryGetValue(r.Id, out t)) { tracks[r.Id] = t = new PadTrack(); t.Battery.Load(store.Get("pad." + r.Id)); }
             if (s.InUse(t.Last)) t.Active = now; t.Last = s;

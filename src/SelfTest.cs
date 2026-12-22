@@ -103,7 +103,9 @@ namespace ULink
             s.Calibrate("x", 30, 30); Ok(Near(s.Celsius("x", 40), 35, 0.01) && Near(s.Celsius("x", 20), 25, 0.01), "two-point calibration");
 
             Ok(OtherDevices.Guess("Galaxy Watch6", "") == Kind.Watch && OtherDevices.Guess("WH-1000XM5", "") == Kind.Headphones && OtherDevices.Guess("Foo", " MEDIA") == Kind.Headphones, "device kinds");
-            Ok(new Item { Minutes = 382 }.Long == "6 giờ 22 phút" && new Item { Minutes = 41 }.Short == "41p", "time text");
+            Ok(new Item { Minutes = 382 }.Time == "6h 22m" && new Item { Minutes = 41 }.Time == "41m", "time text");
+            L.Vi = true; Ok(new Item { Minutes = 382 }.Time == "6 giờ 22 phút", "vietnamese time text"); L.Vi = false;
+            var ps = new Store(null); var pl = Program.Demo(); Ok(Strip.PinnedId(ps, pl) == "d1", "controller is pinned by default"); ps.Set("pin", "d2"); Ok(Strip.PinnedId(ps, pl) == "d2", "only the chosen device is pinned");
 
             if (Environment.OSVersion.Platform == PlatformID.Win32NT)
             {
@@ -115,15 +117,22 @@ namespace ULink
                 Theme.Taskbar(); Theme.Apps();
             }
             if (folder == null) return;
-            var ch = Program.Demo(); ch.RemoveRange(1, 3); Item c0 = ch[0]; c0.Power = Power.Charging; c0.Cable = c0.Filling = true; c0.Link = "USB"; c0.Minutes = 78; c0.Unplugged = 347; c0.Exact = 58.4; c0.Percent = 58; c0.Celsius = null;
-            using (var panel = new DetailPanel(new Store(null))) using (var b = panel.Snapshot(ch, new Theme(false), 2)) b.Save(Path.Combine(folder, "panel-charging.png"));
+            Func<List<Item>> charging = () => { var l = Program.Demo(); l.RemoveRange(2, 2); Item c = l[0]; c.Power = Power.Charging; c.Cable = c.Filling = true; c.Link = "USB"; c.Minutes = 78; c.Unplugged = 347; c.Exact = 58.4; c.Percent = 58; c.Celsius = null; return l; };
             foreach (bool light in new[] { false, true })
             {
                 var th = new Theme(light); string k = light ? "light" : "dark";
-                using (var panel = new DetailPanel(new Store(null))) using (var b = panel.Snapshot(Program.Demo(), th, 2)) b.Save(Path.Combine(folder, "panel-" + k + ".png"));
-                using (var b = Strip.Render(Program.Demo().FindAll(i => i.Percent.HasValue), th, 2, 96, false))
-                using (var c = new Bitmap(b.Width, b.Height)) using (var g = Graphics.FromImage(c)) { g.Clear(light ? Color.FromArgb(238, 240, 243) : Color.FromArgb(28, 30, 34)); g.DrawImage(b, 0, 0, b.Width, b.Height); c.Save(Path.Combine(folder, "strip-" + k + ".png")); }
+                Shot(folder, "home-" + k, Program.Demo(), th, Page.Home, "d1"); Shot(folder, "settings-" + k, Program.Demo(), th, Page.Settings, null);
+                L.Vi = true; Shot(folder, "vi-charging-" + k, charging(), th, Page.Home, "d1"); Shot(folder, "vi-settings-" + k, Program.Demo(), th, Page.Settings, null); L.Vi = false;
+                Shot(folder, "temp-" + k, Program.Demo(), th, Page.Temperature, null); Shot(folder, "none-" + k, new List<Item>(), th, Page.Home, null);
+                foreach (var i in new[] { Program.Demo()[0], charging()[0], Program.Demo()[1] })
+                    using (var b = Strip.Render(i, th, 2, 96, false))
+                    using (var c = new Bitmap(b.Width, b.Height)) using (var g = Graphics.FromImage(c)) { g.Clear(light ? Color.FromArgb(226, 232, 250) : Color.FromArgb(28, 30, 34)); g.DrawImage(b, 0, 0, b.Width, b.Height); c.Save(Path.Combine(folder, "strip-" + k + "-" + i.Percent + ".png")); }
             }
+        }
+        static void Shot(string folder, string name, List<Item> l, Theme th, Page p, string pin)
+        {
+            var st = new Store(null); if (pin != null) st.Set("pin", pin); if (L.Vi) st.Set("lang", "vi");
+            using (var panel = new DetailPanel(st)) using (var b = panel.Snapshot(l, th, 2, p)) b.Save(Path.Combine(folder, name + ".png"));
         }
     }
 }

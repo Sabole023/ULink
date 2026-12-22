@@ -13,7 +13,7 @@ namespace ULink
     class Strip : Form
     {
         readonly Store store; readonly Timer follow = new Timer { Interval = 1000 };
-        readonly Native.WinEventProc hookProc; List<Item> items = new List<Item>();
+        readonly Native.WinEventProc hookProc; Item item;
         Bitmap shown; string sig; float scale; int barH; bool hover, dragging, moved; int dragX, dragOffset;
         public event Action Clicked, DevicesChanged; public event Action<Point> MenuWanted;
 
@@ -35,11 +35,18 @@ namespace ULink
             base.WndProc(ref m);
         }
 
+        /// <summary>The one device shown on the taskbar: the pinned one, or the controller until something is pinned.</summary>
+        public static string PinnedId(Store s, List<Item> all)
+        {
+            string id = s.Get("pin"); if (id != null) return id;
+            Item pad = all.Find(i => i.IsPad); return pad == null ? null : pad.Id;
+        }
+
         public void Update(List<Item> all)
         {
-            items = all.FindAll(i => i.Percent.HasValue && store.Flag("show." + i.Id, true));
+            string id = PinnedId(store, all); item = all.Find(i => i.Id == id && i.Percent.HasValue);
             // Called every two seconds: only redraw when something visible changed.
-            string now = ""; foreach (var i in items) now += (int)i.Kind + Pct(i) + Sub(i) + i.Power + i.Low + "|";
+            string now = item == null ? "" : item.Id + item.Percent + item.Power + item.Filling + item.Low;
             if (now != sig) { sig = now; if (shown != null) { shown.Dispose(); shown = null; } }
             Place();
         }
@@ -57,7 +64,7 @@ namespace ULink
         {
             if (IsDisposed) return;
             IntPtr bar = Native.FindWindowW("Shell_TrayWnd", null); RECT r;
-            bool ok = items.Count > 0 && store.Flag("strip", true) && bar != IntPtr.Zero && Native.IsWindowVisible(bar) && Native.GetWindowRect(bar, out r) && !FullscreenApp();
+            bool ok = item != null && store.Flag("strip", true) && bar != IntPtr.Zero && Native.IsWindowVisible(bar) && Native.GetWindowRect(bar, out r) && !FullscreenApp();
             if (!ok) { if (Visible) Hide(); return; }
             Native.GetWindowRect(bar, out r);
             Rectangle scr = Screen.PrimaryScreen.Bounds;
@@ -65,7 +72,7 @@ namespace ULink
 
             float sc = Native.Scale(bar); int h = r.Bottom - r.Top;
             bool redraw = shown == null || sc != scale || h != barH;
-            if (redraw) { scale = sc; barH = h; if (shown != null) shown.Dispose(); shown = Render(items, Theme.Taskbar(), scale, barH, hover); }
+            if (redraw) { scale = sc; barH = h; if (shown != null) shown.Dispose(); shown = Render(item, Theme.Taskbar(), scale, barH, hover); }
 
             int right = r.Right - (int)(240 * sc); RECT t; IntPtr tray = Native.FindWindowExW(bar, IntPtr.Zero, "TrayNotifyWnd", null);
             if (tray != IntPtr.Zero && Native.GetWindowRect(tray, out t) && t.Left > r.Left + 200) right = t.Left;
@@ -77,39 +84,25 @@ namespace ULink
         }
         void Redraw() { if (shown != null) { shown.Dispose(); shown = null; } Place(); }
 
-        public static Bitmap Render(List<Item> items, Theme th, float s, int height, bool hover)
+        public static Bitmap Render(Item i, Theme th, float s, int height, bool hover)
         {
-            using (var probe = new Bitmap(1, 1)) using (var pg = Graphics.FromImage(probe))
-            using (var big = Draw.Font(13 * s, true)) using (var small = Draw.Font(10.5f * s, false))
+            using (var probe = new Bitmap(1, 1)) using (var pg = Graphics.FromImage(probe)) using (var f = Draw.Font(14 * s, true))
             {
-                Draw.Setup(pg); float pad = 8 * s, icon = 18 * s, gap = 6 * s, w = pad; var widths = new List<float>();
-                foreach (var i in items) { float tw = Math.Max(Draw.Width(pg, Pct(i), big), Draw.Width(pg, Sub(i), small)); widths.Add(tw); w += icon + gap + tw + pad * 1.4f; }
+                Draw.Setup(pg); string t = i.Percent + "%"; bool bolt = i.Power == Power.Charging && i.Filling;
+                float pad = 9 * s, icon = (i.IsPad ? 30 : 20) * s, gap = 7 * s, tw = Draw.Width(pg, t, f), w = pad + icon + gap + tw + (bolt ? 14 * s : 0) + pad;
                 var bmp = new Bitmap((int)Math.Ceiling(w), height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
                 using (var g = Graphics.FromImage(bmp))
                 {
-                    Draw.Setup(g);
+                    Draw.Setup(g); float mid = height / 2f;
                     // Alpha 1 is invisible but keeps the whole strip clickable.
                     Draw.Fill(g, Color.FromArgb(hover ? 30 : 1, th.Text), new RectangleF(0, 4 * s, bmp.Width, height - 8 * s), hover ? 10 * s : 0);
-                    float x = pad, mid = height / 2f;
-                    for (int n = 0; n < items.Count; n++)
-                    {
-                        Item i = items[n]; Color c = th.Level(i, th.Text);
-                        Draw.Icon(g, i.Kind, c, x, mid - icon / 2, icon); x += icon + gap;
-                        string sub = Sub(i);
-                        if (sub == "") Draw.Text(g, Pct(i), big, c, x, mid - 9 * s);
-                        else { Draw.Text(g, Pct(i), big, c, x, mid - 16 * s); Draw.Text(g, sub, small, th.Dim, x, mid + 1 * s); }
-                        x += widths[n] + pad * 1.4f;
-                    }
+                    if (i.IsPad) { int iw = (int)Math.Round(icon), ih = (int)Math.Round(icon * 117 / 184); g.DrawImage(Draw.Picture("controller-small.png", iw, ih), new Rectangle((int)pad, (int)Math.Round(mid - ih / 2f), iw, ih)); }
+                    else Draw.Icon(g, i.Kind, th.Text, pad, mid - icon / 2, icon);
+                    float x = pad + icon + gap; Draw.Text(g, t, f, th.Level(i, th.Text), x, mid - 10 * s);
+                    if (bolt) Draw.Symbol(g, "bolt", th.Green, x + tw + 2 * s, mid - 6 * s, 12 * s);
                 }
                 return bmp;
             }
-        }
-        static string Pct(Item i) { return i.Percent + "%" + (i.Power == Power.Charging ? (i.Filling ? " ↑" : " ↓") : ""); }
-        static string Sub(Item i)
-        {
-            string s = i.Short == null ? "" : "~" + i.Short;
-            if (i.Celsius.HasValue) s += (s == "" ? "" : " · ") + Math.Round(i.Celsius.Value) + "°";
-            return s;
         }
 
         protected override void OnMouseEnter(EventArgs e) { hover = true; Redraw(); }

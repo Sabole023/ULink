@@ -5,18 +5,26 @@ using System.Drawing.Text;
 
 namespace ULink
 {
-    /// <summary>Colours for the current Windows theme and small vector icons.</summary>
+    /// <summary>Colours for the current Windows theme, pictures and small vector icons.</summary>
     class Theme
     {
-        public Color Text, Dim, Back, Card, Line;
-        public static readonly Color Green = Color.FromArgb(63, 185, 104), Red = Color.FromArgb(232, 72, 72), Blue = Color.FromArgb(58, 134, 255);
+        public readonly bool IsLight; public Color Text, Dim, Top, Bottom, Card, Edge, Off, Green, Red, Link, Wave, WaveDeep;
+        public static readonly Color Blue = Color.FromArgb(15, 109, 255);
         public Theme(bool light)
         {
-            Text = light ? Color.FromArgb(26, 28, 32) : Color.FromArgb(245, 246, 248);
-            Dim = light ? Color.FromArgb(88, 94, 104) : Color.FromArgb(168, 174, 184);
-            Back = light ? Color.FromArgb(243, 244, 246) : Color.FromArgb(32, 34, 38);
-            Card = light ? Color.White : Color.FromArgb(44, 47, 52);
-            Line = light ? Color.FromArgb(218, 221, 226) : Color.FromArgb(68, 72, 79);
+            IsLight = light;
+            Text = light ? Color.FromArgb(12, 20, 60) : Color.FromArgb(240, 243, 255);
+            Dim = light ? Color.FromArgb(74, 84, 134) : Color.FromArgb(166, 178, 216);
+            Top = light ? Color.FromArgb(217, 226, 254) : Color.FromArgb(19, 27, 58);
+            Bottom = light ? Color.FromArgb(236, 240, 255) : Color.FromArgb(24, 35, 76);
+            Card = light ? Color.FromArgb(120, 200, 212, 252) : Color.FromArgb(26, 170, 195, 255);
+            Edge = light ? Color.FromArgb(190, 188, 202, 246) : Color.FromArgb(44, 170, 195, 255);
+            Off = light ? Color.FromArgb(172, 184, 220) : Color.FromArgb(84, 97, 140);
+            Green = light ? Color.FromArgb(10, 160, 72) : Color.FromArgb(60, 208, 120);
+            Red = light ? Color.FromArgb(208, 42, 48) : Color.FromArgb(255, 112, 112);
+            Link = light ? Color.FromArgb(10, 88, 224) : Color.FromArgb(122, 172, 255);
+            Wave = light ? Color.FromArgb(120, 186, 204, 252) : Color.FromArgb(70, 44, 74, 160);
+            WaveDeep = light ? Color.FromArgb(150, 84, 152, 255) : Color.FromArgb(120, 24, 88, 220);
         }
         static bool Light(string value)
         {
@@ -59,6 +67,75 @@ namespace ULink
             if (Width(g, s, f) <= w) return s;
             while (s.Length > 1 && Width(g, s + "…", f) > w) s = s.Substring(0, s.Length - 1);
             return s.TrimEnd() + "…";
+        }
+
+        public static float Ascent(Font f) { return f.Size * f.FontFamily.GetCellAscent(f.Style) / f.FontFamily.GetEmHeight(f.Style); }
+        public static void Center(Graphics g, string s, Font f, Color c, float cx, float y) { Text(g, s, f, c, cx - Width(g, s, f) / 2, y); }
+
+        static readonly System.Collections.Generic.Dictionary<string, Bitmap> pictures = new System.Collections.Generic.Dictionary<string, Bitmap>();
+        /// <summary>An embedded picture at an exact pixel size, scaled once and kept.</summary>
+        public static Bitmap Picture(string name, int w, int h, float alpha = 1)
+        {
+            string key = name + w + "x" + h + "@" + alpha; Bitmap b; if (pictures.TryGetValue(key, out b)) return b;
+            using (var st = typeof(Draw).Assembly.GetManifestResourceStream(name)) using (var src = new Bitmap(st))
+            {
+                b = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+                using (var g = Graphics.FromImage(b)) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.HighQuality; 
+                    using (var at = new System.Drawing.Imaging.ImageAttributes())
+                    { at.SetColorMatrix(new System.Drawing.Imaging.ColorMatrix { Matrix33 = alpha }); g.DrawImage(src, new Rectangle(0, 0, w, h), 0, 0, src.Width, src.Height, GraphicsUnit.Pixel, at); }
+                }
+            }
+            return pictures[key] = b;
+        }
+
+        public static void Battery(Graphics g, RectangleF r, double level, Color frame, Color fill, float line)
+        {
+            float nub = r.Width * 0.08f, d = r.Height * 0.5f; var body = new RectangleF(r.X, r.Y, r.Width - nub, r.Height);
+            using (var p = new Pen(frame, line)) using (var o = Round(RectangleF.Inflate(body, -line / 2, -line / 2), d)) g.DrawPath(p, o);
+            Fill(g, frame, new RectangleF(body.Right, r.Y + r.Height * 0.3f, nub, r.Height * 0.4f), nub);
+            float pad = line * 2, full = body.Width - 2 * pad;
+            Fill(g, fill, new RectangleF(body.X + pad, body.Y + pad, Math.Max(line * 1.5f, full * (float)Math.Min(1, level / 100)), body.Height - 2 * pad), d * 0.6f);
+        }
+
+        /// <summary>Interface symbols on a 16x16 grid.</summary>
+        public static void Symbol(Graphics g, string k, Color c, float x, float y, float size)
+        {
+            var st = g.Save(); g.TranslateTransform(x, y); g.ScaleTransform(size / 16f, size / 16f);
+            using (var p = new Pen(c, 1.5f) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round })
+            using (var b = new SolidBrush(c))
+                switch (k)
+                {
+                    case "close": g.DrawLine(p, 3, 3, 13, 13); g.DrawLine(p, 13, 3, 3, 13); break;
+                    case "right": g.DrawLines(p, new[] { new PointF(6, 3.5f), new PointF(10.5f, 8), new PointF(6, 12.5f) }); break;
+                    case "down": g.DrawLines(p, new[] { new PointF(3.5f, 6), new PointF(8, 10.5f), new PointF(12.5f, 6) }); break;
+                    case "back": g.DrawLines(p, new[] { new PointF(10, 3), new PointF(5, 8), new PointF(10, 13) }); break;
+                    case "clock": g.DrawEllipse(p, 1.5f, 1.5f, 13, 13); g.DrawLines(p, new[] { new PointF(8, 4.5f), new PointF(8, 8.3f), new PointF(10.8f, 8.3f) }); break;
+                    case "power": g.DrawArc(p, 2, 2.4f, 12, 12, -58, 296); g.DrawLine(p, 8, 1, 8, 7.4f); break;
+                    case "bolt": g.FillPolygon(b, new[] { new PointF(9.5f, 0.5f), new PointF(3, 9.2f), new PointF(7.2f, 9.2f), new PointF(6.2f, 15.5f), new PointF(13, 6.4f), new PointF(8.6f, 6.4f) }); break;
+                    case "minus": g.DrawLine(p, 3, 8, 13, 8); break;
+                    case "plus": g.DrawLine(p, 3, 8, 13, 8); g.DrawLine(p, 8, 3, 8, 13); break;
+                    case "pin":
+                        g.TranslateTransform(8, 8); g.RotateTransform(38); g.TranslateTransform(-8, -8);
+                        using (var o = new GraphicsPath())
+                        {
+                            o.AddLines(new[] { new PointF(5.2f, 1.2f), new PointF(10.8f, 1.2f), new PointF(10, 2.6f), new PointF(10, 6.2f), new PointF(12.4f, 9.4f), new PointF(3.6f, 9.4f), new PointF(6, 6.2f), new PointF(6, 2.6f) }); o.CloseFigure();
+                            g.FillPath(b, o); g.DrawPath(p, o);
+                        }
+                        g.DrawLine(p, 8, 9.4f, 8, 15); break;
+                    case "thermo":
+                        using (var o = new GraphicsPath()) { o.AddArc(5.6f, 0.8f, 4.8f, 4.8f, 180, 180); o.AddArc(4.3f, 8, 7.4f, 7.4f, -50, 280); o.CloseFigure(); g.DrawPath(p, o); }
+                        using (var q = new SolidBrush(Theme.Blue)) { g.FillEllipse(q, 6, 9.7f, 4, 4); g.FillRectangle(q, 7.3f, 5, 1.4f, 6); } break;
+                    case "gear":
+                        using (var o = new GraphicsPath())
+                        {
+                            var pts = new System.Collections.Generic.List<PointF>();
+                            for (int i = 0; i < 8; i++) foreach (var q in new[] { new[] { -15.0, 5.4 }, new[] { -9.0, 7.2 }, new[] { 9.0, 7.2 }, new[] { 15.0, 5.4 } })
+                                { double a = (i * 45 + q[0]) * Math.PI / 180; pts.Add(new PointF(8 + (float)(Math.Cos(a) * q[1]), 8 + (float)(Math.Sin(a) * q[1]))); }
+                            o.AddPolygon(pts.ToArray()); g.DrawPath(p, o);
+                        }
+                        g.DrawEllipse(p, 5.7f, 5.7f, 4.6f, 4.6f); break;
+                }
+            g.Restore(st);
         }
 
         /// <summary>Icons are drawn on a 16x16 grid.</summary>

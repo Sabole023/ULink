@@ -1,17 +1,24 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
 namespace ULink
 {
-    /// <summary>The fly-out with the controller card and the separate list of other devices.</summary>
+    enum Page { Home, Settings, Temperature }
+
+    /// <summary>The fly-out: controller on top, other devices below, Settings and Exit at the bottom.</summary>
     class DetailPanel : Form
     {
-        readonly Store store; List<Item> items = new List<Item>(); Theme th; float s = 1; int scroll, content;
-        readonly List<KeyValuePair<RectangleF, Action>> hits = new List<KeyValuePair<RectangleF, Action>>();
+        const int W = 340; // everything here is laid out in 96-dpi units and scaled when drawn
+        class Hit { public RectangleF Area; public Action Do; public string Tip; }
+
+        readonly Store store; List<Item> items = new List<Item>(); Theme th; float s = 1; float scroll, content, homeHeight; Page page;
+        readonly List<Hit> hits = new List<Hit>(); PointF mouse = new PointF(-1, -1); Hit hot; readonly ToolTip tips = new ToolTip();
+        string open; double room = 25; // expanded device row; temperature being typed in
         readonly Timer watch = new Timer { Interval = 100 }; DateTime openedAt; IntPtr front;
-        public DateTime HiddenAt; public event Action SettingsChanged; public event Action<Point> MenuWanted;
+        public DateTime HiddenAt; public event Action SettingsChanged, ExitWanted;
 
         public DetailPanel(Store st)
         {
@@ -34,136 +41,260 @@ namespace ULink
         }
         protected override void OnKeyDown(KeyEventArgs e) { if (e.KeyCode == Keys.Escape) Hide(); }
 
-        public void Update(List<Item> all) { items = all; if (Visible) { LayoutSize(); Invalidate(); } }
-        public void Popup(int centerX)
+        public void Update(List<Item> all) { items = all; if (Visible) Relayout(); }
+        public void Popup(int centerX, Page p)
         {
-            IntPtr bar = Native.FindWindowW("Shell_TrayWnd", null); s = bar == IntPtr.Zero ? 1 : Native.Scale(bar); th = Theme.Apps(); BackColor = th.Back; scroll = 0;
-            LayoutSize(); Left = Math.Max(Screen.PrimaryScreen.WorkingArea.Left + 8, Math.Min(centerX - Width / 2, Screen.PrimaryScreen.WorkingArea.Right - Width - (int)(12 * s)));
+            IntPtr bar = Native.FindWindowW("Shell_TrayWnd", null); s = bar == IntPtr.Zero ? 1 : Native.Scale(bar); th = Theme.Apps(); BackColor = th.Bottom; page = p; scroll = 0; mouse = new PointF(-1, -1);
+            Relayout(); Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+            Left = Math.Max(wa.Left + 8, Math.Min(centerX - Width / 2, wa.Right - Width - (int)(12 * s)));
             Native.RoundCorners(Handle); openedAt = DateTime.UtcNow; watch.Start(); Show(); Activate(); Native.SetForegroundWindow(Handle);
         }
-        void LayoutSize()
+        void Relayout()
         {
-            Rectangle wa = Screen.PrimaryScreen.WorkingArea; int w = (int)(360 * s);
-            using (var b = new Bitmap(1, 1)) using (var g = Graphics.FromImage(b)) content = (int)Render(g, w, 0);
-            int h = Math.Min(content, wa.Height - (int)(24 * s)); scroll = Math.Max(0, Math.Min(scroll, content - h));
-            Size = new Size(w, h); Top = wa.Bottom - h - (int)(12 * s);
+            Measure(); Rectangle wa = Screen.PrimaryScreen.WorkingArea; float h = Math.Min(content, wa.Height / s - 24); scroll = Math.Max(0, Math.Min(scroll, content - h));
+            var size = new Size((int)(W * s), (int)(h * s)); if (Size != size) Size = size;
+            int top = wa.Bottom - size.Height - (int)(12 * s); if (Top != top) Top = top;
+            Invalidate();
         }
-        protected override void OnMouseWheel(MouseEventArgs e) { scroll = Math.Max(0, Math.Min(scroll - e.Delta / 2, content - Height)); Invalidate(); }
-        protected override void OnPaint(PaintEventArgs e) { if (th != null) Render(e.Graphics, Width, scroll); }
-        protected override void OnMouseMove(MouseEventArgs e) { Cursor = hits.Exists(h => h.Key.Contains(e.Location)) ? Cursors.Hand : Cursors.Default; }
+        void Measure()
+        {
+            using (var b = new Bitmap(1, 1)) using (var g = Graphics.FromImage(b)) { content = Render(g); if (page == Page.Home) homeHeight = content; }
+        }
+        void Go(Page p) { page = p; scroll = 0; if (Visible) Relayout(); }
+        void Changed() { if (SettingsChanged != null) SettingsChanged(); if (Visible) Relayout(); }
+
+        protected override void OnMouseWheel(MouseEventArgs e) { scroll = Math.Max(0, Math.Min(scroll - e.Delta / 2f, content - Height / s)); Invalidate(); }
+        protected override void OnPaint(PaintEventArgs e) { if (th == null) return; e.Graphics.ScaleTransform(s, s); e.Graphics.TranslateTransform(0, -scroll); Render(e.Graphics); }
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            mouse = new PointF(e.X / s, e.Y / s + scroll); Hit now = hits.Find(h => h.Area.Contains(mouse));
+            if ((now == null) == (hot == null) && (now == null || now.Area == hot.Area)) return;
+            hot = now; Cursor = now == null ? Cursors.Default : Cursors.Hand; tips.SetToolTip(this, now == null ? null : now.Tip); Invalidate();
+        }
+        protected override void OnMouseLeave(EventArgs e) { mouse = new PointF(-1, -1); hot = null; Invalidate(); }
         protected override void OnMouseClick(MouseEventArgs e)
         {
-            var hit = hits.Find(h => h.Key.Contains(e.Location)); if (hit.Value != null) hit.Value();
+            var at = new PointF(e.X / s, e.Y / s + scroll); Hit hit = hits.Find(h => h.Area.Contains(at)); if (hit != null && e.Button == MouseButtons.Left) hit.Do();
         }
 
-        public Bitmap Snapshot(List<Item> all, Theme theme, float scale)
+        public Bitmap Snapshot(List<Item> all, Theme theme, float scale, Page p)
         {
-            items = all; th = theme; s = scale; int w = (int)(360 * s); int h;
-            using (var b = new Bitmap(1, 1)) using (var g = Graphics.FromImage(b)) h = (int)Render(g, w, 0);
-            var bmp = new Bitmap(w, h); using (var g = Graphics.FromImage(bmp)) { g.Clear(th.Back); Render(g, w, 0); } return bmp;
+            items = all; th = theme; s = scale; page = Page.Home; Measure(); page = p; open = all.Count > 1 ? all[1].Id : null; Measure();
+            var bmp = new Bitmap((int)(W * s), (int)(content * s)); using (var g = Graphics.FromImage(bmp)) { g.ScaleTransform(s, s); Render(g); } return bmp;
         }
 
-        float Render(Graphics g, int w, int top)
+        // ---- drawing ----
+        /// <summary>Registers a clickable area; drawn lighter while the mouse is over it. Later areas sit on top of earlier ones.</summary>
+        void Area(Graphics g, RectangleF r, float round, string tip, Action a)
         {
-            Draw.Setup(g); g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit; hits.Clear(); float m = 16 * s, y = 14 * s - top;
-            using (var title = Draw.Font(15 * s, true)) using (var body = Draw.Font(12.5f * s, false)) using (var head = Draw.Font(12.5f * s, true))
-            using (var small = Draw.Font(11.5f * s, false)) using (var huge = Draw.Font(38 * s, true))
+            hits.Insert(0, new Hit { Area = r, Do = a, Tip = tip });
+            if (r.Contains(mouse)) Draw.Fill(g, Color.FromArgb(th.IsLight ? 26 : 34, Theme.Blue), r, round);
+        }
+
+        float Render(Graphics g)
+        {
+            Draw.Setup(g); g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit; hits.Clear();
+            float h = page == Page.Home ? Home(g, true) : Math.Max(homeHeight, page == Page.Settings ? 470 : 440);
+            hits.Clear(); Backdrop(g, h);
+            if (page == Page.Home) Home(g, false); else if (page == Page.Settings) Settings(g, h); else Temperature(g, h);
+            return h;
+        }
+
+        void Backdrop(Graphics g, float h)
+        {
+            using (var b = new LinearGradientBrush(new RectangleF(0, -1, W, h + 2), th.Top, th.Bottom, 65f)) g.FillRectangle(b, 0, 0, W, h);
+            // Waves behind the footer.
+            using (var p = new GraphicsPath())
             {
-                Draw.Text(g, "Tay cầm", title, th.Text, m, y);
-                var gear = new RectangleF(w - m - Draw.Width(g, "Tuỳ chọn", body), y + 1 * s, Draw.Width(g, "Tuỳ chọn", body), 20 * s);
-                Draw.Text(g, "Tuỳ chọn", body, Theme.Blue, gear.X, gear.Y); Hit(gear, delegate { if (MenuWanted != null) MenuWanted(Cursor.Position); });
-                y += 30 * s;
+                p.AddBezier(0, h - 58, 90, h - 74, 190, h - 50, W, h - 66); p.AddLine(W, h - 66, W, h); p.AddLine(W, h, 0, h); p.CloseFigure();
+                using (var b = new SolidBrush(th.Wave)) g.FillPath(b, p);
+            }
+            foreach (float k in new[] { 0f, 26f })
+                using (var p = new GraphicsPath())
+                {
+                    p.AddBezier(170 + k * 1.6f, h, 236, h - 48 + k, 282, h - 34 + k, W, h - 74 + k); p.AddLine(W, h - 74 + k, W, h); p.CloseFigure();
+                    using (var b = new SolidBrush(th.WaveDeep)) g.FillPath(b, p);
+                }
+        }
 
-                var pads = items.FindAll(i => i.IsPad); var rest = items.FindAll(i => !i.IsPad);
-                if (pads.Count == 0) y = Note(g, "Chưa thấy DualSense. Cắm cáp USB hoặc bấm nút PS để kết nối Bluetooth.", body, m, y, w - 2 * m);
-                foreach (Item i in pads) y = PadCard(g, i, m, y, w - 2 * m, huge, head, body, small) + 10 * s;
+        void Header(Graphics g, string title)
+        {
+            using (var f = Draw.Font(17, true))
+            {
+                if (title == null) { Pic(g, "logo.png", 20, 14, 34, 34); Draw.Text(g, "ULink", f, th.Text, 62, 19); }
+                else { Area(g, new RectangleF(14, 15, 32, 32), 10, L.T("Back", "Quay lại"), delegate { Go(Page.Home); }); Draw.Symbol(g, "back", th.Text, 22, 23, 16); Draw.Text(g, title, f, th.Text, 56, 19); }
+            }
+            Area(g, new RectangleF(296, 15, 32, 32), 10, L.T("Close", "Đóng"), Hide); Draw.Symbol(g, "close", th.Text, 303, 22, 18);
+        }
+        void Pic(Graphics g, string name, float x, float y, float w, float h, float alpha = 1)
+        {
+            g.DrawImage(Draw.Picture(name, (int)Math.Round(w * s), (int)Math.Round(h * s), alpha), new RectangleF(x, y, w, h));
+        }
 
-                y += 10 * s; Draw.Text(g, "Thiết bị USB và Bluetooth khác", title, th.Text, m, y); y += 28 * s;
-                if (rest.Count == 0) y = Note(g, "Không có thiết bị nào đang kết nối.", body, m, y, w - 2 * m);
+        /// <summary>Draws the main page and returns its height. The dry run only measures.</summary>
+        float Home(Graphics g, bool dry)
+        {
+            string pinned = Strip.PinnedId(store, items);
+            Item pad = items.Find(i => i.IsPad && i.Id == pinned) ?? items.Find(i => i.IsPad && i.Percent.HasValue) ?? items.Find(i => i.IsPad);
+            var rest = items.FindAll(i => i != pad); bool ok = pad != null && pad.Percent.HasValue;
+            float y = ok ? 352 : 306;
+            if (dry) return y + (ok ? 68 : 0) + 44 + (rest.Count == 0 ? 34 : rest.Count * 46) + (rest.Exists(i => i.Id == open) ? 22 : 0) + 14 + 60;
+
+            foreach (float r in new[] { 156f, 122f })
+                using (var b = new LinearGradientBrush(new RectangleF(0, 40, W, 200), Color.FromArgb(th.IsLight ? 90 : 20, th.IsLight ? Color.FromArgb(r > 130 ? 196 : 246, r > 130 ? 212 : 249, 255) : Color.FromArgb(120, 160, 255)), Color.FromArgb(0, th.Bottom), 90f))
+                    g.FillPie(b, 170 - r, 206 - r, 2 * r, 2 * r, 180, 180);
+            Header(g, null);
+            Pic(g, "controller.png", 46, 48, 248, 173.6f, ok ? 1 : 0.4f);
+
+            using (var big = Draw.Font(40, true)) using (var dec = Draw.Font(22, true)) using (var mid = Draw.Font(14, false)) using (var strong = Draw.Font(14, true)) using (var small = Draw.Font(11.5f, false))
+            {
+                string state = pad == null ? L.T("Not connected", "Chưa kết nối") : !ok ? L.T("Connected, no battery data", "Đã kết nối, chưa đọc được pin")
+                    : pad.Power == Power.Full ? L.T("Fully charged", "Đã sạc đầy")
+                    : pad.Power == Power.Charging ? (!pad.Filling ? L.T("Charger too weak", "Sạc không đủ bù") : pad.Playing ? L.T("Charging while playing", "Vừa sạc vừa chơi") : L.T("Charging", "Đang sạc"))
+                    : pad.Low ? L.T("Low battery", "Pin yếu") : L.T("Connected", "Đã kết nối");
+                Color sc = !ok ? th.Dim : pad.Low || (pad.Power == Power.Charging && !pad.Filling) ? th.Red : th.Green;
+                float sw = Draw.Width(g, state, mid), sx = 170 - (sw + 17) / 2;
+                using (var b = new SolidBrush(sc)) g.FillEllipse(b, sx, 226, 10, 10); Draw.Text(g, state, mid, sc, sx + 17, 221);
+
+                if (!ok)
+                {
+                    string msg = pad != null ? pad.Problem : L.T("Plug in the USB cable, or press the PS button\nto connect over Bluetooth.", "Cắm cáp USB, hoặc bấm nút PS\nđể kết nối Bluetooth."); float my = 250;
+                    foreach (string line in (msg ?? "").Split('\n')) { Draw.Center(g, line, small, th.Dim, 170, my); my += 17; }
+                }
                 else
                 {
-                    Draw.Fill(g, th.Card, new RectangleF(m, y, w - 2 * m, rest.Count * 48 * s), 12 * s);
-                    for (int n = 0; n < rest.Count; n++) { Row(g, rest[n], m, y, w - 2 * m, n > 0, head, body, small); y += 48 * s; }
-                    if (rest.Exists(i => i.Percent == null)) { y += 8 * s; y = Note(g, "“Không báo pin”: thiết bị không gửi mức pin cho Windows.", small, m, y, w - 2 * m); }
+                    // Whole percent large, the live decimal smaller beside it.
+                    double shown = Math.Floor(Math.Round(pad.Exact, 1) + 1e-6); int tenth = (int)Math.Round((pad.Exact - shown) * 10);
+                    string a = shown.ToString("0"), d = (pad.Exact >= 99.95 ? "" : L.T(".", ",") + tenth) + "%"; Color pc = pad.Low ? th.Red : th.Text;
+                    float aw = Draw.Width(g, a, big), dw = Draw.Width(g, d, dec), x = 170 - (aw + dw + 14 + 52) / 2;
+                    Draw.Text(g, a, big, pc, x, 240); Draw.Text(g, d, dec, pc, x + aw + 1, 240 + Draw.Ascent(big) - Draw.Ascent(dec)); // same baseline
+                    Draw.Battery(g, new RectangleF(x + aw + dw + 14, 255, 52, 28), pad.Exact, th.Text, th.Level(pad, Theme.Blue), 2);
+                    PinButton(g, pad, 296, 255, pinned);
+
+                    string t = pad.Power == Power.Full ? L.T("Ready to play", "Sẵn sàng chơi") : pad.Time == null ? L.T("Measuring", "Đang đo") : "≈ " + pad.Time + (pad.Filling ? L.T(" to full", " nữa là đầy") : L.T(" remaining", " còn lại"));
+                    float tw = Draw.Width(g, t, mid); Draw.Symbol(g, "clock", th.Dim, 170 - (tw + 26) / 2, 295, 18); Draw.Text(g, t, mid, th.Dim, 170 - (tw + 26) / 2 + 26, 294);
+                    string err = "±" + Math.Max(1, Math.Round(pad.Error)) + "%", sub = pad.Unplugged.HasValue
+                        ? L.T("Unplugged now: ≈ ", "Rút sạc bây giờ: ≈ ") + Item.Span(pad.Unplugged.Value)
+                        : pad.Cable ? L.T("Cable in, not charging", "Cắm cáp, không sạc") : pad.Playing ? L.T("In use", "Đang chơi") : L.T("Idle", "Đang để yên");
+                    Draw.Center(g, sub + " · " + pad.Link + " · " + err + (pad.Learned || pad.Power == Power.Full ? "" : L.T(" · learning", " · đang học")), small, th.Dim, 170, 320);
+
+                    var card = new RectangleF(16, y, 308, 54); Draw.Fill(g, th.Card, card, 16); using (var p = new Pen(th.Edge, 1)) using (var o = Draw.Round(card, 16)) g.DrawPath(p, o);
+                    Area(g, card, 16, L.T("Calibrate the sensor", "Hiệu chuẩn cảm biến"), delegate { room = pad.Celsius.HasValue ? Math.Round(pad.Celsius.Value * 2) / 2 : 25; Go(Page.Temperature); });
+                    Draw.Symbol(g, "thermo", th.Text, 34, y + 14, 26); Draw.Text(g, L.T("Temperature", "Nhiệt độ"), mid, th.Dim, 76, y + 17); Draw.Symbol(g, "right", th.Dim, 300, y + 19, 16);
+                    using (var deg = Draw.Font(20, true))
+                    {
+                        if (pad.Celsius.HasValue) { string c = Math.Round(pad.Celsius.Value) + "°C"; Draw.Text(g, c, deg, th.Text, 290 - Draw.Width(g, c, deg), y + 13); }
+                        else { string c = L.T("Set up", "Thiết lập"); Draw.Text(g, c, strong, th.Link, 290 - Draw.Width(g, c, strong), y + 17); }
+                    }
+                    y += 68;
                 }
-                return y + 16 * s + top;
+
+                using (var p = new Pen(th.Edge, 1)) g.DrawLine(p, 16, y, 324, y);
+                Draw.Text(g, L.T("Devices", "Thiết bị khác"), mid, th.Dim, 18, y + 12); y += 44;
+                if (rest.Count == 0) { Draw.Text(g, L.T("No other devices connected", "Không có thiết bị nào khác"), small, th.Dim, 18, y); y += 34; }
+                foreach (Item i in rest) y += Row(g, i, y, pinned, strong, small);
+                y += 14;
+                Footer(g, y, mid);
+                return y + 60;
             }
         }
-        float Note(Graphics g, string t, Font f, float x, float y, float w)
+
+        void Footer(Graphics g, float y, Font f)
         {
-            SizeF z = g.MeasureString(t, f, (int)w); using (var b = new SolidBrush(th.Dim)) g.DrawString(t, f, b, new RectangleF(x - 2 * s, y, w + 4 * s, z.Height + 4)); return y + z.Height;
+            Area(g, new RectangleF(16, y + 8, 150, 44), 14, null, delegate { Go(Page.Settings); }); Area(g, new RectangleF(182, y + 8, 142, 44), 14, null, delegate { if (ExitWanted != null) ExitWanted(); });
+            string a = L.T("Settings", "Cài đặt"), b = L.T("Exit", "Thoát"); float aw = Draw.Width(g, a, f) + 30, bw = Draw.Width(g, b, f) + 30;
+            Draw.Symbol(g, "gear", th.Text, 91 - aw / 2, y + 20, 20); Draw.Text(g, a, f, th.Text, 91 - aw / 2 + 30, y + 20);
+            Draw.Symbol(g, "power", th.Text, 253 - bw / 2, y + 20, 20); Draw.Text(g, b, f, th.Text, 253 - bw / 2 + 30, y + 20);
+            using (var p = new Pen(th.Off, 1)) g.DrawLine(p, 174, y + 17, 174, y + 43);
         }
-        void Hit(RectangleF r, Action a) { hits.Add(new KeyValuePair<RectangleF, Action>(r, a)); }
 
-        float PadCard(Graphics g, Item i, float x, float y, float w, Font huge, Font head, Font body, Font small)
+        void PinButton(Graphics g, Item i, float x, float y, string pinned)
         {
-            float p = 14 * s; bool bad = i.Percent == null; bool cable = !bad && i.Unplugged.HasValue; float h = bad ? 72 * s : (cable ? 224 : 200) * s;
-            Draw.Fill(g, th.Card, new RectangleF(x, y, w, h), 12 * s);
-            Draw.Icon(g, Kind.Pad, th.Text, x + p, y + p, 20 * s); Draw.Text(g, i.Name, head, th.Text, x + p + 28 * s, y + p + 1 * s);
-            if (i.Link != null) Draw.Text(g, i.Link, small, th.Dim, x + w - p - Draw.Width(g, i.Link, small), y + p + 2 * s);
-            if (bad) { Draw.Text(g, Draw.Fit(g, i.Problem ?? "Chưa có dữ liệu", body, w - 2 * p), body, Theme.Red, x + p, y + 42 * s); return y + h; }
+            bool on = i.Id == pinned; var r = new RectangleF(x, y, 28, 28);
+            if (on) Draw.Fill(g, Theme.Blue, r, 28);
+            Area(g, r, 28, on ? L.T("Shown on the taskbar", "Đang hiện trên taskbar") : L.T("Show on the taskbar", "Hiện trên taskbar"), delegate { store.Set("pin", i.Id); store.Set("strip", true); Changed(); });
+            Draw.Symbol(g, "pin", on ? Color.White : th.Dim, x + 6.5f, y + 6.5f, 15);
+        }
 
-            Color lv = th.Level(i, th.Text); string big = i.Exact.ToString("0.0", new System.Globalization.CultureInfo("vi-VN")) + "%"; float bw = Draw.Text(g, big, huge, lv, x + p, y + 40 * s);
-            string state = i.Power == Power.Full ? "Đã sạc đầy" : i.Power == Power.Charging ? (!i.Filling ? "Sạc không đủ bù" : i.Playing ? "Vừa sạc vừa chơi" : "Đang sạc") : i.Cable ? "Cắm cáp, không sạc" : i.Low ? "Pin yếu, cắm sạc nhé" : i.Playing ? "Đang chơi" : "Đang để yên";
-            Draw.Text(g, state, head, lv, x + p + bw + 14 * s, y + 52 * s);
-            string range = "sai số khoảng ±" + Math.Max(1, Math.Round(i.Error)) + "%";
-            Draw.Text(g, range, small, th.Dim, x + p + bw + 14 * s, y + 70 * s);
-
-            // Ten cells for the ten steps the controller reports, filled to the estimated level.
-            float cy = y + 98 * s, gap = 3 * s, cw = (w - 2 * p - 9 * gap) / 10;
-            for (int n = 0; n < 10; n++) 
+        float Row(Graphics g, Item i, float y, string pinned, Font strong, Font small)
+        {
+            bool has = i.Percent.HasValue, wide = i.Id == open; float h = wide ? 68 : 46;
+            Area(g, new RectangleF(10, y, 320, h), 14, null, delegate { open = wide ? null : i.Id; Relayout(); });
+            Draw.Icon(g, i.Kind, th.Text, 22, y + 11, 24); Draw.Symbol(g, wide ? "down" : "right", th.Dim, 306, y + 15, 16);
+            float right = 300;
+            using (var name = Draw.Font(13.5f, false))
             {
-                float cx = x + p + n * (cw + gap), part = (float)Math.Max(0, Math.Min(1, i.Exact / 10 - n));
-                Draw.Fill(g, th.Line, new RectangleF(cx, cy, cw, 8 * s), 4 * s);
-                if (part > 0.02f) Draw.Fill(g, th.Level(i, Theme.Blue), new RectangleF(cx, cy, cw * part, 8 * s), 4 * s);
+                if (has)
+                {
+                    PinButton(g, i, 272, y + 9, pinned); Draw.Battery(g, new RectangleF(237, y + 16, 28, 14), i.Percent.Value, th.Dim, i.Low || i.Percent <= 20 ? th.Red : th.Green, 1.2f);
+                    string v = i.Percent + "%"; right = 231 - Draw.Width(g, v, strong); Draw.Text(g, v, strong, i.Low ? th.Red : th.Text, right, y + 13);
+                }
+                else { string v = L.T("No battery info", "Không báo pin"); right -= Draw.Width(g, v, small); Draw.Text(g, v, small, th.Dim, right, y + 15); }
+                Draw.Text(g, Draw.Fit(g, i.Name, name, right - 68), name, th.Text, 60, y + 13);
             }
-
-            float ly = y + 120 * s;
-            string label = i.Filling ? "Sạc đầy sau" : "Thời gian còn lại";
-            string val = i.Power == Power.Full ? "Đầy" : i.Long == null ? "Đang đo" : "~" + i.Long + (i.Learned ? "" : " (tạm tính)");
-            Line(g, label, val, body, head, x + p, ly, w - 2 * p);
-            if (cable) { ly += 24 * s; Line(g, "Rút sạc bây giờ, dùng được", "~" + Item.Text(i.Unplugged.Value, " giờ ", " phút"), body, head, x + p, ly, w - 2 * p); }
-            string temp = i.Celsius.HasValue ? "~" + Math.Round(i.Celsius.Value) + " °C" : "cảm biến " + i.RawTemp;
-            Line(g, "Nhiệt độ trong tay cầm", temp, body, head, x + p, ly + 24 * s, w - 2 * p);
-            string cal = i.Celsius.HasValue ? "Hiệu chuẩn lại" : "Hiệu chuẩn sang °C"; float cwid = Draw.Width(g, cal, small);
-            var cr = new RectangleF(x + w - p - cwid, ly + 49 * s, cwid, 18 * s); Draw.Text(g, cal, small, Theme.Blue, cr.X, cr.Y);
-            Hit(cr, delegate { Calibrate(i); });
-            return y + h;
-        }
-        void Line(Graphics g, string a, string b, Font fa, Font fb, float x, float y, float w)
-        {
-            Draw.Text(g, a, fa, th.Dim, x, y); Draw.Text(g, b, fb, th.Text, x + w - Draw.Width(g, b, fb), y);
-        }
-
-        void Row(Graphics g, Item i, float x, float y, float w, bool line, Font head, Font body, Font small)
-        {
-            float p = 14 * s; if (line) using (var pen = new Pen(th.Line, Math.Max(1, s))) g.DrawLine(pen, x + p, y, x + w - p, y);
-            Draw.Icon(g, i.Kind, th.Text, x + p, y + 15 * s, 18 * s);
-            float right = x + w - p; bool has = i.Percent.HasValue;
-            if (has)
+            if (wide)
             {
-                bool on = store.Flag("show." + i.Id, true); var t = new RectangleF(right - 32 * s, y + 15 * s, 32 * s, 18 * s);
-                Draw.Fill(g, on ? Theme.Blue : th.Line, t, 18 * s); Draw.Fill(g, Color.White, new RectangleF(on ? t.Right - 15 * s : t.X + 3 * s, t.Y + 3 * s, 12 * s, 12 * s), 12 * s);
-                Hit(new RectangleF(t.X - 6 * s, y, t.Width + 12 * s, 48 * s), delegate { store.Set("show." + i.Id, !on); Invalidate(); if (SettingsChanged != null) SettingsChanged(); });
-                right = t.X - 12 * s;
+                string d = i.Link ?? ""; if (i.Problem != null) d = i.Problem; else if (!has) d += L.T(" · it doesn't tell Windows its level", " · không gửi mức pin cho Windows");
+                else d += i.Time != null ? " · ≈ " + i.Time + (i.Filling ? L.T(" to full", " nữa là đầy") : L.T(" left", " còn lại")) : L.T(" · measuring time left", " · đang đo thời lượng");
+                Draw.Text(g, Draw.Fit(g, d, small, 250), small, th.Dim, 60, y + 40);
             }
-            string v = has ? i.Percent + "%" : "Không báo pin"; Font vf = has ? head : small; float vw = Draw.Width(g, v, vf);
-            Draw.Text(g, v, vf, has ? th.Level(i, th.Text) : th.Dim, right - vw, y + (has ? 15 : 17) * s);
-            float nx = x + p + 28 * s, nw = right - vw - 10 * s - nx;
-            Draw.Text(g, Draw.Fit(g, i.Name, body, nw), body, th.Text, nx, y + 7 * s);
-            Draw.Text(g, Draw.Fit(g, i.Link + (i.Long != null ? " · còn ~" + i.Long : has ? " · đang đo thời lượng" : ""), small, nw), small, th.Dim, nx, y + 25 * s);
+            return h;
         }
 
-        void Calibrate(Item i)
+        void Settings(Graphics g, float h)
         {
-            using (var f = new Form { Text = "Hiệu chuẩn nhiệt độ", FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, StartPosition = FormStartPosition.CenterScreen, TopMost = true, ClientSize = new Size((int)(380 * s), (int)(196 * s)), Font = new Font("Segoe UI", 9) })
+            Header(g, L.T("Settings", "Cài đặt")); float y = 66;
+            using (var f = Draw.Font(13.5f, false)) using (var seg = Draw.Font(12.5f, true)) using (var small = Draw.Font(11.5f, false))
             {
-                var l = new Label { Location = new Point((int)(16 * s), (int)(14 * s)), Size = new Size((int)(348 * s), (int)(100 * s)), Text = "Sony không công bố đơn vị của cảm biến này. Để tay cầm tắt ít nhất 30 phút cho nguội bằng nhiệt độ phòng, bật lên rồi nhập ngay nhiệt độ phòng (°C).\n\nLàm lại một lần ở nhiệt độ khác hẳn thì số đo sẽ chính xác hơn." };
-                var n = new NumericUpDown { Location = new Point((int)(16 * s), (int)(122 * s)), Width = (int)(90 * s), Minimum = 0, Maximum = 60, DecimalPlaces = 1, Value = 27 };
-                var ok = new Button { Text = "Lưu", DialogResult = DialogResult.OK, Location = new Point((int)(268 * s), (int)(152 * s)), Size = new Size((int)(96 * s), (int)(30 * s)) };
-                f.Controls.AddRange(new Control[] { l, n, ok }); f.AcceptButton = ok;
-                if (f.ShowDialog() != DialogResult.OK) return;
-                store.Calibrate(i.Id, i.RawTemp.Value, (double)n.Value); if (SettingsChanged != null) SettingsChanged();
+                var card = new RectangleF(16, y, 308, 6 * 48); Draw.Fill(g, th.Card, card, 16); using (var p = new Pen(th.Edge, 1)) using (var o = Draw.Round(card, 16)) g.DrawPath(p, o);
+                Line(g, y, L.T("Language", "Ngôn ngữ"), f, false);
+                Draw.Fill(g, Color.FromArgb(70, th.Off), new RectangleF(158, y + 9, 156, 30), 30);
+                for (int n = 0; n < 2; n++)
+                {
+                    bool vi = n == 1, on = L.Vi == vi; var r = new RectangleF(160 + n * 76, y + 11, 76, 26); if (on) Draw.Fill(g, Theme.Blue, r, 26);
+                    Area(g, r, 26, null, delegate { L.Vi = vi; store.Set("lang", vi ? "vi" : "en"); Changed(); });
+                    Draw.Center(g, vi ? "Tiếng Việt" : "English", seg, on ? Color.White : th.Text, r.X + 38, r.Y + 4);
+                }
+                y += 48;
+                y = Switch(g, y, L.T("Show on taskbar", "Hiện trên taskbar"), f, store.Flag("strip", true), v => store.Set("strip", v));
+                y = Switch(g, y, L.T("Low battery alert", "Báo khi pin yếu"), f, store.Flag("warn", true), v => store.Set("warn", v));
+                y = Switch(g, y, L.T("Start with Windows", "Chạy cùng Windows"), f, AutoStart.On, v => AutoStart.On = v);
+                y = Switch(g, y, L.T("Read battery over Bluetooth", "Đọc pin qua Bluetooth"), f, store.Flag("fullmode", true), v => store.Set("fullmode", v));
+                Area(g, new RectangleF(16, y, 308, 48), 16, null, delegate { store.Set("offset", 0); Changed(); }); Line(g, y, L.T("Reset taskbar position", "Đưa về cạnh khay hệ thống"), f, true); Draw.Symbol(g, "right", th.Dim, 298, y + 16, 16); y += 60;
+                Wrap(g, L.T("Some older games may mix up buttons over Bluetooth while battery reading is on. Turn it off and reconnect the controller if that happens.", "Vài game cũ có thể nhận sai nút qua Bluetooth khi đang đọc pin. Nếu gặp, hãy tắt mục này rồi kết nối lại tay cầm."), small, 20, y, 300);
+                Draw.Center(g, "ULink " + typeof(DetailPanel).Assembly.GetName().Version.ToString(2), small, th.Dim, 170, h - 32);
+            }
+        }
+        void Line(Graphics g, float y, string text, Font f, bool rule) { if (rule) using (var p = new Pen(th.Edge, 1)) g.DrawLine(p, 30, y, 310, y); Draw.Text(g, text, f, th.Text, 30, y + 14); }
+        float Switch(Graphics g, float y, string text, Font f, bool on, Action<bool> set)
+        {
+            Area(g, new RectangleF(16, y, 308, 48), 16, null, delegate { set(!on); Changed(); }); Line(g, y, text, f, true);
+            Draw.Fill(g, on ? Theme.Blue : th.Off, new RectangleF(272, y + 13, 40, 22), 22); Draw.Fill(g, Color.White, new RectangleF(on ? 293 : 275, y + 16, 16, 16), 16);
+            return y + 48;
+        }
+        float Wrap(Graphics g, string t, Font f, float x, float y, float w)
+        {
+            SizeF z = g.MeasureString(t, f, (int)w); using (var b = new SolidBrush(th.Dim)) g.DrawString(t, f, b, new RectangleF(x - 2, y, w + 2, z.Height + 4)); return y + z.Height;
+        }
+
+        void Temperature(Graphics g, float h)
+        {
+            Header(g, L.T("Temperature", "Nhiệt độ"));
+            Item pad = items.Find(i => i.IsPad && i.RawTemp.HasValue && i.Id == Strip.PinnedId(store, items)) ?? items.Find(i => i.IsPad && i.RawTemp.HasValue);
+            using (var big = Draw.Font(40, true)) using (var f = Draw.Font(13, false)) using (var strong = Draw.Font(14, true)) using (var small = Draw.Font(11.5f, false))
+            {
+                if (pad == null) { Draw.Center(g, L.T("Connect the controller first", "Hãy kết nối tay cầm trước"), f, th.Dim, 170, 120); return; }
+                Draw.Center(g, pad.Celsius.HasValue ? Math.Round(pad.Celsius.Value) + "°C" : "–", big, th.Text, 170, 66);
+                Draw.Center(g, L.T("Inside the controller · sensor value ", "Bên trong tay cầm · số thô ") + pad.RawTemp, small, th.Dim, 170, 120);
+                float y = Wrap(g, L.T("Sony doesn't publish the unit of this sensor, so ULink needs one real temperature. Leave the controller off for 30 minutes, turn it on, then enter the room temperature right away.\n\nRepeating this in a much warmer or cooler room makes it more accurate.", "Sony không công bố đơn vị của cảm biến này, nên ULink cần một nhiệt độ thật. Để tay cầm tắt 30 phút, bật lên rồi nhập ngay nhiệt độ phòng.\n\nLàm lại ở phòng nóng hoặc lạnh hơn hẳn thì số đo sẽ chính xác hơn."), f, 22, 152, 296) + 18;
+                for (int n = 0; n < 2; n++)
+                {
+                    double step = n == 0 ? -0.5 : 0.5; var r = new RectangleF(n == 0 ? 70 : 226, y, 44, 44); Draw.Fill(g, th.Card, r, 44);
+                    Area(g, r, 44, null, delegate { room = Math.Max(0, Math.Min(60, room + step)); Invalidate(); }); Draw.Symbol(g, n == 0 ? "minus" : "plus", th.Text, r.X + 14, y + 14, 16);
+                }
+                using (var v = Draw.Font(22, true)) Draw.Center(g, room.ToString("0.0").Replace(',', '.').Replace(".", L.T(".", ",")) + "°C", v, th.Text, 170, y + 6); y += 58;
+                var save = new RectangleF(70, y, 200, 40); Draw.Fill(g, Theme.Blue, save, 20); Area(g, save, 20, null, delegate { store.Calibrate(pad.Id, pad.RawTemp.Value, room); Changed(); Go(Page.Home); });
+                Draw.Center(g, L.T("Save", "Lưu"), strong, Color.White, 170, y + 10);
             }
         }
     }

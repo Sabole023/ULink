@@ -20,10 +20,13 @@ jobs:
           $p = Start-Process .\ULink.exe -ArgumentList '--selftest', "$pwd\out" -PassThru -Wait
           Get-Content out\selftest.txt
           exit $p.ExitCode
+      - name: Click through the interface
+        shell: pwsh
+        run: .\tests\ui.ps1
       - name: Start the app for real
         shell: pwsh
         run: |
-          foreach ($mode in '--demo', '--live') {
+          foreach ($mode in '--live') {
             $p = Start-Process .\ULink.exe -ArgumentList $mode -PassThru
             Start-Sleep 12
             Add-Type -AssemblyName System.Windows.Forms, System.Drawing
