@@ -10,7 +10,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("ULink")]
 [assembly: AssemblyProduct("ULink")]
 [assembly: AssemblyDescription("DualSense and device battery on the Windows 11 taskbar")]
-[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyVersion("1.5.1.0")]
 
 namespace ULink
 {

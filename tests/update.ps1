@@ -1,4 +1,5 @@
 # Builds this source as version 1.0.0, starts it, and expects it to turn itself into the newest release.
+if ((gh api repos/Sabole023/ULink/releases/latest --jq '.assets[].name') -notcontains 'ULink.exe') { "warn  the newest release has no exe yet, update not tested"; exit 0 }
 $dir = "$env:RUNNER_TEMP\old"; Remove-Item $dir -Recurse -ErrorAction SilentlyContinue; Copy-Item . $dir -Recurse
 Push-Location $dir
 (Get-Content src\Program.cs -Raw) -replace 'AssemblyVersion\("[\d.]+"\)', 'AssemblyVersion("1.0.0.0")' | Set-Content src\Program.cs -Encoding utf8
