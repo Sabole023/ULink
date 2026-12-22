@@ -10,14 +10,28 @@ namespace ULink
     {
         readonly Store store; List<Item> items = new List<Item>(); Theme th; float s = 1; int scroll, content;
         readonly List<KeyValuePair<RectangleF, Action>> hits = new List<KeyValuePair<RectangleF, Action>>();
+        readonly Timer watch = new Timer { Interval = 100 }; DateTime openedAt; IntPtr front;
         public DateTime HiddenAt; public event Action SettingsChanged; public event Action<Point> MenuWanted;
 
         public DetailPanel(Store st)
         {
             store = st; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.Manual; DoubleBuffered = true; Text = "ULink"; KeyPreview = true;
+            watch.Tick += delegate { CloseWhenLeft(); };
         }
         protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x80; p.ClassStyle |= 0x20000; return p; } }
-        protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); HiddenAt = DateTime.UtcNow; Hide(); }
+        protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); if (!Visible) { watch.Stop(); HiddenAt = DateTime.UtcNow; } }
+
+        /// <summary>
+        /// Closes on a click elsewhere or when another window comes to the front. Windows may refuse to make the
+        /// panel the active window and reports it as deactivated right away, so OnDeactivate cannot be used here.
+        /// </summary>
+        void CloseWhenLeft()
+        {
+            if ((DateTime.UtcNow - openedAt).TotalMilliseconds < 400) { front = Native.GetForegroundWindow(); return; }
+            bool pressed = (Native.GetAsyncKeyState(1) & 0x8000) != 0 || (Native.GetAsyncKeyState(2) & 0x8000) != 0;
+            IntPtr now = Native.GetForegroundWindow();
+            if ((pressed && !Bounds.Contains(Cursor.Position)) || (now != front && now != Handle && now != IntPtr.Zero)) Hide();
+        }
         protected override void OnKeyDown(KeyEventArgs e) { if (e.KeyCode == Keys.Escape) Hide(); }
 
         public void Update(List<Item> all) { items = all; if (Visible) { LayoutSize(); Invalidate(); } }
@@ -25,7 +39,7 @@ namespace ULink
         {
             IntPtr bar = Native.FindWindowW("Shell_TrayWnd", null); s = bar == IntPtr.Zero ? 1 : Native.Scale(bar); th = Theme.Apps(); BackColor = th.Back; scroll = 0;
             LayoutSize(); Left = Math.Max(Screen.PrimaryScreen.WorkingArea.Left + 8, Math.Min(centerX - Width / 2, Screen.PrimaryScreen.WorkingArea.Right - Width - (int)(12 * s)));
-            Native.RoundCorners(Handle); Show(); Activate(); Native.SetForegroundWindow(Handle);
+            Native.RoundCorners(Handle); openedAt = DateTime.UtcNow; watch.Start(); Show(); Activate(); Native.SetForegroundWindow(Handle);
         }
         void LayoutSize()
         {
@@ -51,7 +65,7 @@ namespace ULink
 
         float Render(Graphics g, int w, int top)
         {
-            Draw.Setup(g); hits.Clear(); float m = 16 * s, y = 14 * s - top;
+            Draw.Setup(g); g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit; hits.Clear(); float m = 16 * s, y = 14 * s - top;
             using (var title = Draw.Font(15 * s, true)) using (var body = Draw.Font(12.5f * s, false)) using (var head = Draw.Font(12.5f * s, true))
             using (var small = Draw.Font(11.5f * s, false)) using (var huge = Draw.Font(38 * s, true))
             {

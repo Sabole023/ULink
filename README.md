@@ -36,7 +36,7 @@ Chạy `build.bat`. Script dùng trình biên dịch C# có sẵn trong Windows.
 - **Thiết bị khác chỉ có % nếu Windows đọc được.** Nhiều đồng hồ và tai nghe cắm USB chỉ sạc mà không gửi mức pin; chúng hiện là "Không báo pin".
 - **Bluetooth:** để đọc pin, app chuyển tay cầm sang chế độ báo cáo đầy đủ. Vài game cũ dùng DirectInput có thể nhận sai nút cho tới khi kết nối lại; tắt được trong Tuỳ chọn.
 - Nếu DS4Windows hoặc HidHide đang ẩn tay cầm, ULink có thể không đọc được.
-- Windows 11 không có API đặt nội dung lên taskbar. ULink dùng một cửa sổ trong suốt bám theo taskbar chính.
+- Windows 11 không có API đặt nội dung lên taskbar. ULink dùng một cửa sổ trong suốt bám theo taskbar chính; nếu nó che biểu tượng khác, hãy kéo ngang sang chỗ trống.
 
 Cài đặt nằm ở `%APPDATA%\ULink`.
 
