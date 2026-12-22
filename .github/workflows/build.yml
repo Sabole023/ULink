@@ -42,4 +42,8 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         env: { GH_TOKEN: '${{ github.token }}' }
-        run: gh release create $env:GITHUB_REF_NAME ULink.exe --title "ULink $env:GITHUB_REF_NAME" --generate-notes
+        run: |
+          gh release view $env:GITHUB_REF_NAME *> $null
+          if ($LASTEXITCODE -ne 0) { gh release create $env:GITHUB_REF_NAME --title "ULink $env:GITHUB_REF_NAME" --generate-notes }
+          gh release upload $env:GITHUB_REF_NAME ULink.exe --clobber
+          exit $LASTEXITCODE
