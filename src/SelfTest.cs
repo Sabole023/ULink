@@ -28,6 +28,55 @@ namespace ULink
             return fails;
         }
 
+        /// <summary>A pretend controller with its own true charge, read every 2 s exactly like the real one.</summary>
+        class FakePad
+        {
+            public double Soc; public bool Plug, Use = true; public double PlayRate = 15, IdleRate = 8, ChargeRate = 30; public Func<double, double> Curve = x => 1;
+            public PadBattery B = new PadBattery(); public DateTime T = new DateTime(2026, 1, 1); public double WorstShown, BiggestJump; public bool WentUp; double prev = -1;
+            public int Level { get { return Soc >= 97 ? 10 : (int)(Soc / 10); } }
+            public void Run(double minutes)
+            {
+                WorstShown = 0; BiggestJump = 0; WentUp = false;
+                for (double s = 0; s < minutes * 60; s += 2)
+                {
+                    double r = (Plug ? ChargeRate : 0) - (Use ? PlayRate : IdleRate);
+                    Soc = Math.Max(0, Math.Min(100, Soc + r * Curve(Soc) * 2 / 3600)); T = T.AddSeconds(2);
+                    B.Update(T, Level, Plug && Soc < 100, Plug && Soc >= 100, Use);
+                    if (prev >= 0) { BiggestJump = Math.Max(BiggestJump, Math.Abs(B.Percent - prev)); if (B.Percent > prev + 1e-9) WentUp = true; }
+                    prev = B.Percent; WorstShown = Math.Max(WorstShown, Math.Abs(B.Percent - Soc));
+                }
+            }
+        }
+        static string N(double? v) { return v.HasValue ? v.Value.ToString("0.0") : "-"; }
+
+        static void Simulate()
+        {
+            var f = new FakePad { Soc = 88 }; f.Run(5);
+            Ok(f.WorstShown <= 5, "first minutes: within half a step, off by " + N(f.WorstShown));
+            f.Run(100); Ok(!f.WentUp && f.BiggestJump <= 0.21, "on battery the number only falls, biggest move " + f.BiggestJump.ToString("0.00"));
+            f.Run(60); Ok(f.WorstShown < 1.5, "after learning: level off by at most " + N(f.WorstShown) + " %");
+            double truth = f.Soc / 15 * 60; Ok(Math.Abs(f.B.MinutesToEmpty(false).Value - truth) < truth * 0.07, "time left " + N(f.B.MinutesToEmpty(false)) + " min, truth " + N(truth));
+
+            // Plug in and keep playing: net 15 %/h, then put it down: net 22 %/h.
+            f.Plug = true; double before = f.Soc; f.Run(150); Ok(f.Soc > before && f.WorstShown < 6 && f.BiggestJump <= 0.21, "charging while playing rises, worst " + N(f.WorstShown));
+            f.Run(20); Ok(f.WorstShown < 2.5 && f.B.MinutesToFull() != null, "charging while playing, learned: off by " + N(f.WorstShown));
+            double unplug = f.Soc / 15 * 60; Ok(Math.Abs(f.B.MinutesToEmpty(false).Value - unplug) < unplug * 0.1, "if unplugged now " + N(f.B.MinutesToEmpty(false)) + " min, truth " + N(unplug));
+
+            // Weak port: plugged in but still losing charge.
+            var w = new FakePad { Soc = 65, Plug = true, ChargeRate = 5 }; w.Run(150);
+            Ok(w.B.MinutesToFull() == null && Math.Abs(w.B.MinutesToEmpty(true).Value - w.Soc / 10 * 60) < 60, "weak port: time to empty " + N(w.B.MinutesToEmpty(true)) + ", truth " + N(w.Soc / 10 * 60));
+
+            // Uneven battery (falls faster at the bottom), three full cycles: the shape is learned too.
+            var u = new FakePad { Soc = 100, Curve = x => x < 30 ? 1.5 : 0.85 };
+            for (int c = 0; c < 4; c++) { u.Plug = false; while (u.Soc > 4) u.Run(5); u.Plug = true; u.Use = false; while (u.Soc < 100) u.Run(5); u.Use = true; }
+            u.Plug = false; u.Run(60); double left = 0; for (double x = u.Soc; x > 0; x -= 0.05) left += 0.05 / (15 * u.Curve(x)) * 60;
+            Ok(Math.Abs(u.B.MinutesToEmpty(false).Value - left) < left * 0.08, "uneven battery: " + N(u.B.MinutesToEmpty(false)) + " min, truth " + N(left));
+
+            // Restart in the middle of a step, and a flickering step.
+            var g = new PadBattery(); g.Load(f.B.Save()); g.Update(f.T.AddMinutes(1), f.Level, true, false, true); Ok(Math.Abs(g.Percent - f.B.Percent) < 1, "restart keeps the level");
+            var h = new PadBattery(); DateTime t = new DateTime(2026, 1, 1); for (int i = 0; i < 300; i++) h.Update(t.AddSeconds(i * 2), i % 6 == 3 ? 6 : 7, false, false, true); Ok(h.Percent >= 70, "flicker does not count as a step");
+        }
+
         static void Checks(string folder)
         {
             Ok(PadState.Crc(System.Text.Encoding.ASCII.GetBytes("123456789"), 9) == 0x88ED2411, "crc with the A1 header byte");
@@ -39,24 +88,22 @@ namespace ULink
             var shortBt = new byte[78]; shortBt[0] = 1; Ok(PadState.Parse(shortBt) == null, "short bluetooth report carries no battery");
             Ok(DualSenseReader.IsDualSense(@"\\?\hid#vid_054c&pid_0ce6&mi_03#x") && DualSenseReader.IsDualSense(@"\\?\hid#{00001124-0000-1000-8000-00805f9b34fb}_vid&0002054c_pid&0ce6#x") && !DualSenseReader.IsDualSense(@"\\?\hid#vid_054c&pid_09cc#x"), "usb and bluetooth ids");
 
-            // A controller that really loses 10 % every 40 minutes, polled every 15 s.
             var e = new Estimator(false, 10, 4.8); DateTime t0 = new DateTime(2026, 1, 1); double min = 0;
-            Func<double, int> truth = m => Math.Max(0, (int)Math.Floor((85 - m / 4.0) / 10) * 10);
-            e.Update(t0, truth(0)); Ok(Near(e.Minutes(), 85 * 4.8, 1) && !e.Learned, "first guess from the default");
-            for (; min < 100; min += 0.25) e.Update(t0.AddMinutes(min), truth(min));
-            Ok(e.Learned && Near(e.Minutes(), 340 - 100, 8), "learned drain, remaining " + e.Minutes());
+            for (; min < 100; min += 0.25) e.Update(t0.AddMinutes(min), Math.Max(0, (int)Math.Floor((85 - min / 4.0) / 10) * 10));
+            Ok(e.Learned, "device estimator learns");
             int n = e.Samples; e.Update(t0.AddMinutes(min + 600), 10); Ok(e.Samples == n, "a gap teaches nothing");
             e.Update(t0.AddMinutes(min + 600.25), 20); e.Update(t0.AddMinutes(min + 600.5), 10); Ok(e.Samples == n && e.Minutes() < 20 * 4, "flicker ignored");
             var up = new Estimator(true, 10, 1.8); up.Update(t0, 50); Ok(Near(up.Minutes(), 45 * 1.8, 0.1), "time to full");
             var o = new Estimator(false, 1, 0); o.Update(t0, 90); Ok(o.Minutes() == null, "unknown device: no invented time");
             for (min = 0; min < 90; min += 0.25) o.Update(t0.AddMinutes(min), 90 - 10 * (int)(min / 40)); Ok(Near(o.Minutes(), 70 * 4 - 10, 4), "headset with 10 % steps, remaining " + o.Minutes());
 
+            Simulate();
             var s = new Store(null); Ok(s.Celsius("x", 30) == null, "no °C before calibration");
             s.Calibrate("x", 20, 25); Ok(Near(s.Celsius("x", 28), 33, 0.01), "one-point calibration");
             s.Calibrate("x", 30, 30); Ok(Near(s.Celsius("x", 40), 35, 0.01) && Near(s.Celsius("x", 20), 25, 0.01), "two-point calibration");
 
             Ok(OtherDevices.Guess("Galaxy Watch6", "") == Kind.Watch && OtherDevices.Guess("WH-1000XM5", "") == Kind.Headphones && OtherDevices.Guess("Foo", " MEDIA") == Kind.Headphones, "device kinds");
-            Ok(new Item { Minutes = 382 }.Time == "6g20" && new Item { Minutes = 41 }.Time == "40p", "time text");
+            Ok(new Item { Minutes = 382 }.Long == "6 giờ 22 phút" && new Item { Minutes = 41 }.Short == "41p", "time text");
 
             if (Environment.OSVersion.Platform == PlatformID.Win32NT)
             {
@@ -68,6 +115,8 @@ namespace ULink
                 Theme.Taskbar(); Theme.Apps();
             }
             if (folder == null) return;
+            var ch = Program.Demo(); ch.RemoveRange(1, 3); Item c0 = ch[0]; c0.Power = Power.Charging; c0.Cable = c0.Filling = true; c0.Link = "USB"; c0.Minutes = 78; c0.Unplugged = 347; c0.Exact = 58.4; c0.Percent = 58; c0.Celsius = null;
+            using (var panel = new DetailPanel(new Store(null))) using (var b = panel.Snapshot(ch, new Theme(false), 2)) b.Save(Path.Combine(folder, "panel-charging.png"));
             foreach (bool light in new[] { false, true })
             {
                 var th = new Theme(light); string k = light ? "light" : "dark";

@@ -83,27 +83,32 @@ namespace ULink
 
         float PadCard(Graphics g, Item i, float x, float y, float w, Font huge, Font head, Font body, Font small)
         {
-            float p = 14 * s; bool bad = i.Percent == null; float h = bad ? 72 * s : 200 * s;
+            float p = 14 * s; bool bad = i.Percent == null; bool cable = !bad && i.Unplugged.HasValue; float h = bad ? 72 * s : (cable ? 224 : 200) * s;
             Draw.Fill(g, th.Card, new RectangleF(x, y, w, h), 12 * s);
             Draw.Icon(g, Kind.Pad, th.Text, x + p, y + p, 20 * s); Draw.Text(g, i.Name, head, th.Text, x + p + 28 * s, y + p + 1 * s);
             if (i.Link != null) Draw.Text(g, i.Link, small, th.Dim, x + w - p - Draw.Width(g, i.Link, small), y + p + 2 * s);
             if (bad) { Draw.Text(g, Draw.Fit(g, i.Problem ?? "Chưa có dữ liệu", body, w - 2 * p), body, Theme.Red, x + p, y + 42 * s); return y + h; }
 
-            Color lv = th.Level(i, th.Text); float bw = Draw.Text(g, i.Percent + "%", huge, lv, x + p, y + 40 * s);
-            string state = i.Power == Power.Full ? "Đã sạc đầy" : i.Power == Power.Charging ? "Đang sạc" : i.Low ? "Pin yếu, nên cắm sạc" : "Đang dùng pin";
+            Color lv = th.Level(i, th.Text); string big = i.Exact.ToString("0.0", new System.Globalization.CultureInfo("vi-VN")) + "%"; float bw = Draw.Text(g, big, huge, lv, x + p, y + 40 * s);
+            string state = i.Power == Power.Full ? "Đã sạc đầy" : i.Power == Power.Charging ? (!i.Filling ? "Sạc không đủ bù" : i.Playing ? "Vừa sạc vừa chơi" : "Đang sạc") : i.Cable ? "Cắm cáp, không sạc" : i.Low ? "Pin yếu, cắm sạc nhé" : i.Playing ? "Đang chơi" : "Đang để yên";
             Draw.Text(g, state, head, lv, x + p + bw + 14 * s, y + 52 * s);
-            string range = i.Level >= 10 ? "mức 10/10" : "trong khoảng " + i.Level * 10 + "–" + (i.Level * 10 + 9) + "%";
+            string range = "sai số khoảng ±" + Math.Max(1, Math.Round(i.Error)) + "%";
             Draw.Text(g, range, small, th.Dim, x + p + bw + 14 * s, y + 70 * s);
 
-            // The controller reports ten steps, so the bar has ten cells.
+            // Ten cells for the ten steps the controller reports, filled to the estimated level.
             float cy = y + 98 * s, gap = 3 * s, cw = (w - 2 * p - 9 * gap) / 10;
-            int cells = i.Level == 10 ? 10 : i.Level.Value + 1;
-            for (int n = 0; n < 10; n++) Draw.Fill(g, n < cells ? th.Level(i, Theme.Blue) : th.Line, new RectangleF(x + p + n * (cw + gap), cy, cw, 8 * s), 4 * s);
+            for (int n = 0; n < 10; n++) 
+            {
+                float cx = x + p + n * (cw + gap), part = (float)Math.Max(0, Math.Min(1, i.Exact / 10 - n));
+                Draw.Fill(g, th.Line, new RectangleF(cx, cy, cw, 8 * s), 4 * s);
+                if (part > 0.02f) Draw.Fill(g, th.Level(i, Theme.Blue), new RectangleF(cx, cy, cw * part, 8 * s), 4 * s);
+            }
 
             float ly = y + 120 * s;
-            string label = i.Power == Power.Charging ? "Sạc đầy sau" : "Thời gian còn lại";
-            string val = i.Power == Power.Full ? "Đầy" : i.Time == null ? "Đang đo" : "~" + i.Time + (i.Learned ? "" : " (tạm tính)");
+            string label = i.Filling ? "Sạc đầy sau" : "Thời gian còn lại";
+            string val = i.Power == Power.Full ? "Đầy" : i.Long == null ? "Đang đo" : "~" + i.Long + (i.Learned ? "" : " (tạm tính)");
             Line(g, label, val, body, head, x + p, ly, w - 2 * p);
+            if (cable) { ly += 24 * s; Line(g, "Rút sạc bây giờ, dùng được", "~" + Item.Text(i.Unplugged.Value, " giờ ", " phút"), body, head, x + p, ly, w - 2 * p); }
             string temp = i.Celsius.HasValue ? "~" + Math.Round(i.Celsius.Value) + " °C" : "cảm biến " + i.RawTemp;
             Line(g, "Nhiệt độ trong tay cầm", temp, body, head, x + p, ly + 24 * s, w - 2 * p);
             string cal = i.Celsius.HasValue ? "Hiệu chuẩn lại" : "Hiệu chuẩn sang °C"; float cwid = Draw.Width(g, cal, small);
@@ -132,7 +137,7 @@ namespace ULink
             Draw.Text(g, v, vf, has ? th.Level(i, th.Text) : th.Dim, right - vw, y + (has ? 15 : 17) * s);
             float nx = x + p + 28 * s, nw = right - vw - 10 * s - nx;
             Draw.Text(g, Draw.Fit(g, i.Name, body, nw), body, th.Text, nx, y + 7 * s);
-            Draw.Text(g, Draw.Fit(g, i.Link + (i.Time != null ? " · còn ~" + i.Time : has ? " · đang đo thời lượng" : ""), small, nw), small, th.Dim, nx, y + 25 * s);
+            Draw.Text(g, Draw.Fit(g, i.Link + (i.Long != null ? " · còn ~" + i.Long : has ? " · đang đo thời lượng" : ""), small, nw), small, th.Dim, nx, y + 25 * s);
         }
 
         void Calibrate(Item i)

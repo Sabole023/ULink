@@ -4,7 +4,7 @@ Xem pin tay cầm DualSense (PS5) và các thiết bị USB, Bluetooth khác nga
 
 ![Taskbar](docs/taskbar.png)
 
-<img src="docs/panel.png" width="360" alt="Bảng chi tiết">
+<img src="docs/panel.png" width="360" alt="Bảng chi tiết"> <img src="docs/charging.png" width="360" alt="Vừa sạc vừa chơi">
 
 *Ảnh dùng dữ liệu mẫu.*
 
@@ -12,7 +12,8 @@ Xem pin tay cầm DualSense (PS5) và các thiết bị USB, Bluetooth khác nga
 
 - % pin, trạng thái sạc, thời gian còn lại và nhiệt độ của DualSense / DualSense Edge, qua cáp hoặc Bluetooth
 - Mục riêng cho tai nghe, đồng hồ, chuột và thiết bị USB khác; chọn thiết bị nào được hiện trên taskbar
-- Thời lượng được học từ chính lần dùng thật của từng thiết bị
+- Số % tay cầm chạy liên tục, tụt hoặc tăng dần thay vì nhảy từng 10%
+- Thời lượng theo giờ và phút, tính riêng cho lúc chơi, lúc để yên, lúc sạc và lúc vừa sạc vừa chơi
 - Báo khi pin yếu, chạy cùng Windows, theo giao diện sáng / tối
 - Một file `.exe` nhỏ, không cần cài thêm gì, không kết nối mạng
 
@@ -29,8 +30,8 @@ Chạy `build.bat`. Script dùng trình biên dịch C# có sẵn trong Windows.
 
 ## Giới hạn nên biết
 
-- **Pin theo nấc 10%.** Tay cầm chỉ gửi mức 0–10, nên `75%` nghĩa là "trong khoảng 70–79%".
-- **Thời lượng ban đầu là tạm tính** (8 giờ mỗi lần sạc). Sau khi thấy trọn một nấc pin, app chuyển sang số đo thật.
+- **Số % tay cầm là ước lượng.** Tay cầm chỉ gửi nấc 10%. Đúng lúc nó đổi nấc thì mức pin được biết khá chính xác; ở giữa hai nấc, ULink tính tiếp theo tốc độ đo được. Bảng chi tiết luôn ghi sai số, từ khoảng ±5% lúc mới bật xuống ±1% ngay sau khi đổi nấc.
+- **Thời lượng ban đầu là tạm tính.** Sau khi theo dõi trọn một nấc, app dùng tốc độ thật của tay cầm bạn và chính xác dần sau vài lần dùng.
 - **Nhiệt độ cần hiệu chuẩn.** Sony không công bố đơn vị của cảm biến, nên app hiện giá trị thô cho tới khi bạn nhập một nhiệt độ thật. Đây là nhiệt độ bên trong tay cầm, không phải của riêng viên pin.
 - **Thiết bị khác chỉ có % nếu Windows đọc được.** Nhiều đồng hồ và tai nghe cắm USB chỉ sạc mà không gửi mức pin; chúng hiện là "Không báo pin".
 - **Bluetooth:** để đọc pin, app chuyển tay cầm sang chế độ báo cáo đầy đủ. Vài game cũ dùng DirectInput có thể nhận sai nút cho tới khi kết nối lại; tắt được trong Tuỳ chọn.
@@ -38,6 +39,10 @@ Chạy `build.bat`. Script dùng trình biên dịch C# có sẵn trong Windows.
 - Windows 11 không có API đặt nội dung lên taskbar. ULink dùng một cửa sổ trong suốt bám theo taskbar chính.
 
 Cài đặt nằm ở `%APPDATA%\ULink`.
+
+## Cách tính pin
+
+`src/PadBattery.cs` giữ bốn tốc độ (chơi / để yên, dùng pin / đang sạc) và độ dài riêng của từng nấc, vì pin không tụt đều. Mỗi lần thấy trọn một nấc, app so thời gian thật với dự đoán rồi chỉnh lại. Khi vừa cắm hoặc rút sạc, 3 phút đầu không được dùng để học vì số đo của tay cầm có thể nhảy.
 
 ## Nguồn tham khảo
 

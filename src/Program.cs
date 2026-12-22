@@ -41,8 +41,8 @@ namespace ULink
         public static List<Item> Demo()
         {
             return new List<Item> {
-                new Item { Id = "d1", Name = "DualSense", Kind = Kind.Pad, Link = "Bluetooth", Power = Power.Discharging, Percent = 75, Level = 7, RawTemp = 31, Celsius = 31, Minutes = 382, Learned = true },
-                new Item { Id = "d2", Name = "WH-1000XM5", Kind = Kind.Headphones, Link = "Bluetooth", Percent = 60, Minutes = 905, Learned = true },
+                new Item { Id = "d1", Name = "DualSense", Kind = Kind.Pad, Link = "Bluetooth", Power = Power.Discharging, Percent = 74, Exact = 73.6, Error = 1, Playing = true, RawTemp = 31, Celsius = 31, Minutes = 347, Learned = true },
+                new Item { Id = "d2", Name = "WH-1000XM5", Kind = Kind.Headphones, Link = "Bluetooth", Percent = 60, Exact = 60, Minutes = 905, Learned = true },
                 new Item { Id = "d3", Name = "Galaxy Watch6", Kind = Kind.Watch, Link = "Bluetooth", Percent = 20 },
                 new Item { Id = "d4", Name = "USB Receiver", Kind = Kind.Other, Link = "USB" } };
         }
@@ -52,7 +52,7 @@ namespace ULink
     {
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         readonly Store store; readonly Monitor mon; readonly Strip strip; readonly DetailPanel panel; readonly NotifyIcon tray = new NotifyIcon();
-        readonly HashSet<string> warned = new HashSet<string>(); List<Item> items = new List<Item>(); IntPtr icon;
+        readonly HashSet<string> warned = new HashSet<string>(); List<Item> items = new List<Item>(); IntPtr icon; string iconSig;
 
         public App(Store s, bool demo)
         {
@@ -79,7 +79,7 @@ namespace ULink
         {
             items = l; strip.Update(l); panel.Update(l);
             Item main = l.Find(i => i.IsPad && i.Percent.HasValue) ?? l.Find(i => i.Percent.HasValue);
-            var tip = new List<string>(); foreach (var i in l) if (i.Percent.HasValue) tip.Add(i.Name + " " + i.Percent + "%" + (i.Time == null ? "" : " ~" + i.Time));
+            var tip = new List<string>(); foreach (var i in l) if (i.Percent.HasValue) tip.Add(i.Name + " " + i.Percent + "%" + (i.Short == null ? "" : " ~" + i.Short));
             string t = tip.Count == 0 ? "ULink: chưa có thiết bị báo pin" : string.Join("\n", tip.ToArray());
             tray.Text = t.Length > 63 ? t.Substring(0, 62) + "…" : t;
             TrayIcon(main);
@@ -87,12 +87,13 @@ namespace ULink
             {
                 if (!i.Low) { if (i.Percent.HasValue) warned.Remove(i.Id); continue; }
                 if (warned.Add(i.Id) && store.Flag("warn", true) && store.Flag("show." + i.Id, true))
-                    tray.ShowBalloonTip(8000, i.Name + " còn " + i.Percent + "%", i.Time == null ? "Nên cắm sạc sớm." : "Dùng được khoảng " + i.Time + " nữa.", ToolTipIcon.Warning);
+                    tray.ShowBalloonTip(8000, i.Name + " còn " + i.Percent + "%", i.Long == null ? "Nên cắm sạc sớm." : "Dùng được khoảng " + i.Long + " nữa.", ToolTipIcon.Warning);
             }
         }
 
         void TrayIcon(Item i)
         {
+            string sig = i == null ? "-" : i.Percent + "|" + i.Power; if (sig == iconSig) return; iconSig = sig;
             int n = Math.Max(16, SystemInformation.SmallIconSize.Width); Theme th = Theme.Taskbar();
             using (var b = new Bitmap(n, n))
             {

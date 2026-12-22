@@ -14,7 +14,7 @@ namespace ULink
     {
         readonly Store store; readonly Timer follow = new Timer { Interval = 1000 };
         readonly Native.WinEventProc hookProc; List<Item> items = new List<Item>();
-        Bitmap shown; float scale; int barH; bool hover, dragging, moved; int dragX, dragOffset;
+        Bitmap shown; string sig; float scale; int barH; bool hover, dragging, moved; int dragX, dragOffset;
         public event Action Clicked, DevicesChanged; public event Action<Point> MenuWanted;
 
         public Strip(Store s)
@@ -38,7 +38,9 @@ namespace ULink
         public void Update(List<Item> all)
         {
             items = all.FindAll(i => i.Percent.HasValue && store.Flag("show." + i.Id, true));
-            if (shown != null) { shown.Dispose(); shown = null; }
+            // Called every two seconds: only redraw when something visible changed.
+            string now = ""; foreach (var i in items) now += (int)i.Kind + Pct(i) + Sub(i) + i.Power + i.Low + "|";
+            if (now != sig) { sig = now; if (shown != null) { shown.Dispose(); shown = null; } }
             Place();
         }
 
@@ -102,10 +104,10 @@ namespace ULink
                 return bmp;
             }
         }
-        static string Pct(Item i) { return i.Percent + "%" + (i.Power == Power.Charging ? " +" : ""); }
+        static string Pct(Item i) { return i.Percent + "%" + (i.Power == Power.Charging ? (i.Filling ? " ↑" : " ↓") : ""); }
         static string Sub(Item i)
         {
-            string s = i.Time == null ? "" : "~" + i.Time;
+            string s = i.Short == null ? "" : "~" + i.Short;
             if (i.Celsius.HasValue) s += (s == "" ? "" : " · ") + Math.Round(i.Celsius.Value) + "°";
             return s;
         }

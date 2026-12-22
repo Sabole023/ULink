@@ -8,64 +8,51 @@ namespace ULink
     class Item
     {
         public string Id, Name, Link, Problem; public Kind Kind; public Power Power;
-        public int? Percent, RawTemp, Level; public double? Celsius, Minutes; public bool Learned;
+        public int? Percent, RawTemp; public double? Celsius;
+        public double? Minutes;                 // to empty, or to full while Filling
+        public double? Unplugged;               // to empty if the cable were pulled now
+        public double Exact, Error; public bool Learned, Playing, Cable, Filling;
         public bool IsPad { get { return Kind == Kind.Pad; } }
-        public bool Low { get { return Percent <= 25 && Power == Power.Discharging; } }
-        public string Time
-        {
-            get
-            {
-                if (Minutes == null) return null;
-                int m = (int)Math.Round(Minutes.Value / 5) * 5; // finer than 5 min would be false precision
-                return m < 60 ? m + "p" : (m / 60) + "g" + (m % 60).ToString("00");
-            }
-        }
+        public bool Low { get { return Percent <= 20 && Power == Power.Discharging; } }
+        public string Short { get { return Minutes == null ? null : Text(Minutes.Value, "g", "p"); } }
+        public string Long { get { return Minutes == null ? null : Text(Minutes.Value, " giờ ", " phút"); } }
+        public static string Text(double min, string h, string p) { int m = (int)Math.Round(min); return m < 60 ? m + p : m / 60 + h + (m % 60).ToString("00") + p; }
     }
 
     class Monitor
     {
-        class Pair { public Estimator Down, Up; public Power Mode = Power.Error; }
+        class Pair { public Estimator Down; }
+        class PadTrack { public PadBattery Battery = new PadBattery(); public PadState Last; public DateTime Active = DateTime.MinValue, Saved; }
 
-        readonly Store store; readonly Dictionary<string, Pair> est = new Dictionary<string, Pair>();
+        readonly Store store; readonly Dictionary<string, Pair> est = new Dictionary<string, Pair>(); readonly Dictionary<string, PadTrack> tracks = new Dictionary<string, PadTrack>();
         readonly DualSenseReader pads = new DualSenseReader(); readonly AutoResetEvent wake = new AutoResetEvent(false);
-        volatile bool stop;
+        volatile bool stop; volatile bool rescan = true;
         public event Action<List<Item>> Changed;
 
         public Monitor(Store s) { store = s; }
         public void Start() { new Thread(Loop) { IsBackground = true, Name = "poll" }.Start(); }
         public void Stop() { stop = true; wake.Set(); }
-        public void Wake() { wake.Set(); }
+        public void Wake() { rescan = true; wake.Set(); }
 
         void Loop()
         {
+            var others = new List<Item>(); DateTime nextScan = DateTime.MinValue;
             while (!stop)
             {
-                var items = new List<Item>();
+                var items = new List<Item>(); DateTime now = DateTime.UtcNow;
                 try { foreach (var p in pads.ReadAll(store.Flag("fullmode", true))) items.Add(Pad(p, DateTime.UtcNow)); }
                 catch (Exception e) { Program.Log(e); }
-                try { foreach (var o in OtherDevices.Read()) items.Add(Other(o, DateTime.UtcNow)); }
-                catch (Exception e) { Program.Log(e); }
+                if (rescan || now >= nextScan)
+                {
+                    rescan = false; nextScan = now.AddSeconds(30);
+                    try { var l = new List<Item>(); foreach (var o in OtherDevices.Read()) l.Add(Other(o, DateTime.UtcNow)); others = l; }
+                    catch (Exception e) { Program.Log(e); }
+                }
+                items.AddRange(others);
                 if (stop) return;
                 var c = Changed; if (c != null) c(items);
-                if (wake.WaitOne(15000)) { Thread.Sleep(1200); wake.Reset(); } // let plug/unplug bursts settle
+                if (wake.WaitOne(2000)) { Thread.Sleep(1000); wake.Reset(); } // let plug/unplug bursts settle
             }
-        }
-
-        Pair For(string id, int step, double down, double up)
-        {
-            Pair p; if (est.TryGetValue(id, out p)) return p;
-            p = new Pair { Down = new Estimator(false, step, down), Up = new Estimator(true, step, up) };
-            p.Down.MinPerPct = store.Num("down." + id, 0); p.Down.Samples = (int)store.Num("downN." + id, 0);
-            p.Up.MinPerPct = store.Num("up." + id, 0); p.Up.Samples = (int)store.Num("upN." + id, 0);
-            return est[id] = p;
-        }
-        void Feed(Item it, Pair p, int raw, DateTime now)
-        {
-            if (p.Mode != it.Power) { p.Down.Reset(); p.Up.Reset(); p.Mode = it.Power; }
-            if (it.Power != Power.Discharging && it.Power != Power.Charging) return;
-            bool up = it.Power == Power.Charging; Estimator e = up ? p.Up : p.Down; string k = up ? "up" : "down";
-            if (e.Update(now, raw)) { store.Set(k + "." + it.Id, e.MinPerPct); store.Set(k + "N." + it.Id, e.Samples); }
-            it.Minutes = e.Minutes(); it.Learned = e.Learned;
         }
 
         public Item Pad(PadReading r, DateTime now)
@@ -73,17 +60,36 @@ namespace ULink
             var it = new Item { Id = r.Id, Name = r.Name, Kind = Kind.Pad, Problem = r.Problem, Power = Power.Error };
             if (r.State == null) return it;
             PadState s = r.State;
-            it.Link = s.Bluetooth ? "Bluetooth" : "USB"; it.Power = s.Power; it.RawTemp = s.RawTemp; it.Celsius = store.Celsius(r.Id, s.RawTemp);
+            it.Link = s.Bluetooth ? "Bluetooth" : "USB"; it.Power = s.Power; it.Cable = s.Cable; it.RawTemp = s.RawTemp; it.Celsius = store.Celsius(r.Id, s.RawTemp);
             if (s.Power == Power.Error) { it.Problem = "Tay cầm báo lỗi pin / sạc"; return it; }
-            it.Percent = s.Percent; it.Level = s.Level;
-            // Starting guesses until real steps were timed: 8 h per charge, 3 h to charge.
-            Feed(it, For(r.Id, 10, 4.8, 1.8), s.Level * 10, now);
+
+            PadTrack t; if (!tracks.TryGetValue(r.Id, out t)) { tracks[r.Id] = t = new PadTrack(); t.Battery.Load(store.Get("pad." + r.Id)); }
+            if (s.InUse(t.Last)) t.Active = now; t.Last = s;
+            it.Playing = (now - t.Active).TotalSeconds < 60;
+            bool charging = s.Power == Power.Charging; PadBattery b = t.Battery;
+            bool learned = b.Update(now, s.Level, charging, s.Power == Power.Full, it.Playing);
+            if (learned || (now - t.Saved).TotalSeconds > 60) { store.Set("pad." + r.Id, b.Save()); t.Saved = now; }
+
+            it.Exact = b.Percent; it.Percent = (int)Math.Round(b.Percent); it.Error = b.Error; it.Learned = b.Learned;
+            if (s.Power == Power.Full) it.Unplugged = b.MinutesToEmpty(false);
+            else if (charging) { it.Minutes = b.MinutesToFull(); it.Filling = it.Minutes != null; if (!it.Filling) it.Minutes = b.MinutesToEmpty(true); it.Unplugged = b.MinutesToEmpty(false); }
+            else it.Minutes = b.MinutesToEmpty(false);
             return it;
         }
+
         public Item Other(OtherDevice o, DateTime now)
         {
             var it = new Item { Id = o.Id, Name = o.Name, Kind = o.Kind, Percent = o.Percent, Link = o.Bluetooth ? "Bluetooth" : "USB" };
-            if (o.Percent.HasValue) Feed(it, For(o.Id, 1, 0, 0), o.Percent.Value, now);
+            if (!o.Percent.HasValue) return it;
+            Estimator e; Pair p;
+            if (!est.TryGetValue(o.Id, out p))
+            {
+                est[o.Id] = p = new Pair { Down = new Estimator(false, 1, 0) };
+                p.Down.MinPerPct = store.Num("down." + o.Id, 0); p.Down.Samples = (int)store.Num("downN." + o.Id, 0);
+            }
+            e = p.Down;
+            if (e.Update(now, o.Percent.Value)) { store.Set("down." + o.Id, e.MinPerPct); store.Set("downN." + o.Id, e.Samples); }
+            it.Minutes = e.Minutes(); it.Learned = e.Learned;
             return it;
         }
     }

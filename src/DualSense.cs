@@ -11,7 +11,8 @@ namespace ULink
         public int Level;       // 0..10, the controller only reports steps of 10 %
         public Power Power;
         public int RawTemp;     // signed byte, unit not documented by Sony
-        public bool Bluetooth;
+        public bool Bluetooth, Cable;
+        byte[] input;           // sticks, triggers, buttons, motion
 
         /// <summary>Middle of the reported step, the same rule the Linux driver uses.</summary>
         public int Percent { get { return Power == Power.Full ? 100 : Math.Min(Level * 10 + 5, 100); } }
@@ -32,6 +33,8 @@ namespace ULink
 
             byte s = r[o + 52];
             var p = new PadState { Bluetooth = bt, RawTemp = (sbyte)r[o + 31], Level = Math.Min(s & 15, 10) };
+            p.Cable = !bt || (r[o + 53] & 0x30) != 0; // USB data, or power while on Bluetooth
+            p.input = new byte[21]; Array.Copy(r, o, p.input, 0, 21);
             switch (s >> 4)
             {
                 case 0: p.Power = Power.Discharging; break;
@@ -40,6 +43,16 @@ namespace ULink
                 default: p.Power = Power.Error; break;
             }
             return p;
+        }
+
+        /// <summary>True when somebody is holding or using the controller, judged against the previous reading.</summary>
+        public bool InUse(PadState before)
+        {
+            byte[] a = input;
+            if ((a[7] & 15) != 8 || a[7] >> 4 != 0 || a[8] != 0 || (a[9] & 7) != 0 || a[4] > 10 || a[5] > 10) return true;
+            for (int i = 0; i < 4; i++) if (Math.Abs(a[i] - 128) > 40 || (before != null && Math.Abs(a[i] - before.input[i]) > 10)) return true;
+            for (int i = 15; i < 21; i += 2) if (Math.Abs((int)(short)(a[i] | a[i + 1] << 8)) > 200) return true; // turning in the hands
+            return false;
         }
 
         /// <summary>CRC-32 over the 0xA1 header byte plus the first n bytes.</summary>
