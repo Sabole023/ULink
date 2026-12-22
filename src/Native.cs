@@ -128,7 +128,6 @@ namespace ULink
         [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
         [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr o);
         [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr o);
-        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int val, int size);
 
         public static void EnableDpi()
         {
@@ -138,10 +137,6 @@ namespace ULink
         public static float Scale(IntPtr h)
         {
             try { int d = GetDpiForWindow(h); return d > 0 ? d / 96f : 1f; } catch (EntryPointNotFoundException) { return 1f; }
-        }
-        public static void RoundCorners(IntPtr h)
-        {
-            try { int v = 2; DwmSetWindowAttribute(h, 33, ref v, 4); } catch (DllNotFoundException) { }
         }
         public static void PushLayered(IntPtr h, System.Drawing.Bitmap bmp, int x, int y)
         {

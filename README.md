@@ -1,58 +1,67 @@
-# ULink
+<p align="center"><img src="docs/hero.jpg" alt="ULink panel in light and dark mode above the Windows taskbar"></p>
 
-Xem pin tay cầm DualSense (PS5) và các thiết bị USB, Bluetooth khác ngay trên taskbar Windows 11.
+<h1 align="center">🎮 ULink</h1>
 
-![Taskbar](docs/taskbar.png)
+<p align="center">See your PS5 DualSense battery on the Windows 11 taskbar, with time left, temperature and your other devices one click away.</p>
 
-<img src="docs/home-light.png" width="300" alt="Bảng ULink, giao diện sáng"> <img src="docs/home-dark.png" width="300" alt="Bảng ULink, giao diện tối">
+<p align="center">
+  <a href="../../actions/workflows/build.yml"><img src="../../actions/workflows/build.yml/badge.svg" alt="Build status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0f6dff" alt="MIT license"></a>
+</p>
 
-*Ảnh dùng dữ liệu mẫu.*
+## ✨ Features
 
-## Tính năng
+| | |
+|---|---|
+| 🔋 **Live battery** | The percentage glides up and down instead of jumping in 10% steps |
+| ⏱️ **Time left** | Hours and minutes, learned from how you actually play |
+| ⚡ **Charging while playing** | Time to full, plus how long you would get if you unplugged now |
+| 🌡️ **Temperature** | Read from the sensor inside the controller |
+| 🎧 **Other devices** | Headphones, watches, mice and anything else that reports a battery to Windows |
+| 📌 **Pin one** | Choose which device sits on the taskbar |
+| 🌗 **Light and dark** | Follows your Windows theme |
+| 🌐 **Two languages** | English and Vietnamese |
 
-- % pin, trạng thái sạc, thời gian còn lại và nhiệt độ của DualSense / DualSense Edge, qua cáp hoặc Bluetooth
-- Mục riêng cho tai nghe, đồng hồ, chuột và thiết bị USB khác; bấm nút ghim để chọn một thiết bị hiện trên taskbar
-- Số % tay cầm chạy liên tục, tụt hoặc tăng dần thay vì nhảy từng 10%
-- Thời lượng theo giờ và phút, tính riêng cho lúc chơi, lúc để yên, lúc sạc và lúc vừa sạc vừa chơi
-- Báo khi pin yếu, chạy cùng Windows, tự theo giao diện sáng / tối của Windows
-- Tiếng Anh và tiếng Việt, đổi trong Settings
-- Một file `.exe` nhỏ, không cần cài thêm gì, không kết nối mạng
+Works with DualSense and DualSense Edge, over USB or Bluetooth. One small `.exe`: nothing to install, no internet connection used.
 
-## Cài đặt
+## 📸 Screenshots
 
-Tải `ULink.exe` ở mục [Releases](../../releases) rồi chạy. File chưa có chữ ký số nên SmartScreen có thể hiện cảnh báo; nếu muốn chắc chắn, hãy tự build từ mã nguồn.
+| Light | Dark | Settings |
+|:---:|:---:|:---:|
+| <img src="docs/light.png" width="270" alt="Main panel, light"> | <img src="docs/dark.png" width="270" alt="Main panel, dark"> | <img src="docs/settings.png" width="270" alt="Settings page"> |
 
-- **Bấm** vào số pin để mở bảng chi tiết, **kéo ngang** để đổi chỗ, **chuột phải** để mở menu nhanh.
-- **Nút ghim** cạnh mỗi thiết bị chọn thiết bị hiện trên taskbar. Mỗi lần chỉ ghim được một; ban đầu là tay cầm.
-- Xem thử không cần thiết bị: `ULink.exe --demo`
+<sub>Shown with sample data.</sub>
 
-## Tự build
+## 🚀 Get started
 
-Chạy `build.bat`. Script dùng trình biên dịch C# có sẵn trong Windows.
+1. Download `ULink.exe` from [Releases](../../releases), or build it yourself (below).
+2. Run it and connect your controller.
+3. **Click** the percentage to open the panel, **drag** it sideways to move it, **right-click** for the menu.
 
-## Giới hạn nên biết
+The file isn't code-signed, so Windows SmartScreen may show a warning. To look around without a controller, run `ULink.exe --demo`.
 
-- **Số % tay cầm là ước lượng.** Tay cầm chỉ gửi nấc 10%. Đúng lúc nó đổi nấc thì mức pin được biết khá chính xác; ở giữa hai nấc, ULink tính tiếp theo tốc độ đo được. Bảng chi tiết luôn ghi sai số, từ khoảng ±5% lúc mới bật xuống ±1% ngay sau khi đổi nấc.
-- **Thời lượng ban đầu là tạm tính.** Sau khi theo dõi trọn một nấc, app dùng tốc độ thật của tay cầm bạn và chính xác dần sau vài lần dùng.
-- **Nhiệt độ cần hiệu chuẩn.** Sony không công bố đơn vị của cảm biến, nên app chưa hiện °C cho tới khi bạn nhập một nhiệt độ thật. Bấm vào ô Temperature để nhập. Đây là nhiệt độ bên trong tay cầm, không phải của riêng viên pin.
-- **Thiết bị khác chỉ có % nếu Windows đọc được.** Nhiều đồng hồ và tai nghe cắm USB chỉ sạc mà không gửi mức pin; chúng hiện là "Không báo pin".
-- **Bluetooth:** để đọc pin, app chuyển tay cầm sang chế độ báo cáo đầy đủ. Vài game cũ dùng DirectInput có thể nhận sai nút cho tới khi kết nối lại; tắt được trong Settings.
-- Nếu DS4Windows hoặc HidHide đang ẩn tay cầm, ULink có thể không đọc được.
-- Windows 11 không có API đặt nội dung lên taskbar. ULink dùng một cửa sổ trong suốt bám theo taskbar chính; nếu nó che biểu tượng khác, hãy kéo ngang sang chỗ trống.
+## 🛠️ Build
 
-Cài đặt nằm ở `%APPDATA%\ULink`.
+Run `build.bat`. It uses the C# compiler that ships with Windows, so there is nothing to install.
 
-## Cách tính pin
+## 💡 Good to know
 
-`src/PadBattery.cs` giữ bốn tốc độ (chơi / để yên, dùng pin / đang sạc) và độ dài riêng của từng nấc, vì pin không tụt đều. Mỗi lần thấy trọn một nấc, app so thời gian thật với dự đoán rồi chỉnh lại. Khi vừa cắm hoặc rút sạc, 3 phút đầu không được dùng để học vì số đo của tay cầm có thể nhảy.
+- **The percentage is an estimate.** The controller only reports 10% steps. ULink corrects itself at every step and shows the margin, from about ±5% at first to ±1% right after a step.
+- **Time left gets better with use.** It starts from a typical value and switches to your own numbers after one full step.
+- **Temperature needs one setup.** Sony doesn't publish the sensor's unit. Click *Temperature* and enter the room temperature once.
+- **"No battery info"** means the device doesn't tell Windows its level. This is common for watches and headsets that only charge over USB.
+- **Older games over Bluetooth** may mix up buttons while the battery is being read. Turn off *Read battery over Bluetooth* in Settings, then reconnect the controller.
+- **DS4Windows or HidHide** can hide the controller from ULink.
 
-## Nguồn tham khảo
+<details>
+<summary>🔍 How the estimate works</summary>
 
-- [hid-playstation.c](https://github.com/torvalds/linux/blob/master/drivers/hid/hid-playstation.c) (Linux): bố cục gói tin và cách tính mức pin
-- [Game Controller Collective Wiki](https://controllers.fandom.com/wiki/Sony_DualSense/Data_Structures): vị trí byte nhiệt độ
+The exact level is known at the moment the controller changes step. From there, `src/PadBattery.cs` moves the level using measured rates for four situations: playing or idle, on battery or charging. Each step also has its own learned length, because batteries don't drain evenly. The first three minutes after plugging or unplugging are never used for learning.
 
----
+The report layout comes from the Linux driver [hid-playstation.c](https://github.com/torvalds/linux/blob/master/drivers/hid/hid-playstation.c) and the [Game Controller Collective Wiki](https://controllers.fandom.com/wiki/Sony_DualSense/Data_Structures). Settings are stored in `%APPDATA%\ULink`.
 
-**English:** ULink shows DualSense battery, estimated time left and temperature on the Windows 11 taskbar, plus other USB/Bluetooth devices that report a battery level to Windows. English and Vietnamese interface. Single exe, no dependencies; run `build.bat` to build.
+</details>
 
-ULink không liên kết với Sony. Hình tay cầm và logo trong `assets/` được vẽ riêng cho dự án. Giấy phép [MIT](LICENSE).
+## 📄 License
+
+[MIT](LICENSE). ULink is not affiliated with Sony. The controller artwork and logo were drawn for this project.

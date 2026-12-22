@@ -12,7 +12,7 @@ $p = Start-Process .\ULink.exe -ArgumentList '--demo' -PassThru; Start-Sleep 6
 function Panel { foreach ($w in [U]::Windows($p.Id)) { if (($w[3] - $w[1]) -gt 300) { return ,$w } } }
 function Bar { foreach ($w in [U]::Windows($p.Id)) { if (($w[3] - $w[1]) -lt 100) { return ,$w } } }
 function Click($x, $y) { [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point $x, $y; Start-Sleep -Milliseconds 400; [U]::mouse_event(2,0,0,0,0); [U]::mouse_event(4,0,0,0,0); Start-Sleep -Milliseconds 900 }
-function ClickPanel($x, $y) { $w = Panel; if (!$w) { throw "panel is not open" }; Click ($w[0] + $x) ($w[1] + $y) }
+function ClickPanel($x, $y) { $w = Panel; if (!$w) { throw "panel is not open" }; Click ($w[0] + 16 + $x) ($w[1] + 16 + $y) }
 function Shot($n) {
   $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
   [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$pwd\$Out\ui-$n.png")

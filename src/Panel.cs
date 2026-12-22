@@ -11,6 +11,7 @@ namespace ULink
     /// <summary>The fly-out: controller on top, other devices below, Settings and Exit at the bottom.</summary>
     class DetailPanel : Form
     {
+        const int Corner = 20, Shade = 16; // corner radius; room around the panel for its shadow
         const int W = 340; // everything here is laid out in 96-dpi units and scaled when drawn
         class Hit { public RectangleF Area; public Action Do; public string Tip; }
 
@@ -25,7 +26,7 @@ namespace ULink
             store = st; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.Manual; DoubleBuffered = true; Text = "ULink"; KeyPreview = true;
             watch.Tick += delegate { CloseWhenLeft(); };
         }
-        protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x80; p.ClassStyle |= 0x20000; return p; } }
+        protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x80 | 0x80000; return p; } }
         protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); if (!Visible) { watch.Stop(); HiddenAt = DateTime.UtcNow; } }
 
         /// <summary>
@@ -37,7 +38,7 @@ namespace ULink
             if ((DateTime.UtcNow - openedAt).TotalMilliseconds < 400) { front = Native.GetForegroundWindow(); return; }
             bool pressed = (Native.GetAsyncKeyState(1) & 0x8000) != 0 || (Native.GetAsyncKeyState(2) & 0x8000) != 0;
             IntPtr now = Native.GetForegroundWindow();
-            if ((pressed && !Bounds.Contains(Cursor.Position)) || (now != front && now != Handle && now != IntPtr.Zero)) Hide();
+            if ((pressed && !Rectangle.Inflate(Bounds, -M, -M).Contains(Cursor.Position)) || (now != front && now != Handle && now != IntPtr.Zero)) Hide();
         }
         protected override void OnKeyDown(KeyEventArgs e) { if (e.KeyCode == Keys.Escape) Hide(); }
 
@@ -46,15 +47,16 @@ namespace ULink
         {
             IntPtr bar = Native.FindWindowW("Shell_TrayWnd", null); s = bar == IntPtr.Zero ? 1 : Native.Scale(bar); th = Theme.Apps(); BackColor = th.Bottom; page = p; scroll = 0; mouse = new PointF(-1, -1);
             Relayout(); Rectangle wa = Screen.PrimaryScreen.WorkingArea;
-            Left = Math.Max(wa.Left + 8, Math.Min(centerX - Width / 2, wa.Right - Width - (int)(12 * s)));
-            Native.RoundCorners(Handle); openedAt = DateTime.UtcNow; watch.Start(); Show(); Activate(); Native.SetForegroundWindow(Handle);
+            int w = Width - 2 * M;
+            Left = Math.Max(wa.Left + 8, Math.Min(centerX - w / 2, wa.Right - w - (int)(12 * s))) - M;
+            openedAt = DateTime.UtcNow; watch.Start(); Repaint(true); Show(); Activate(); Native.SetForegroundWindow(Handle);
         }
         void Relayout()
         {
             Measure(); Rectangle wa = Screen.PrimaryScreen.WorkingArea; float h = Math.Min(content, wa.Height / s - 24); scroll = Math.Max(0, Math.Min(scroll, content - h));
-            var size = new Size((int)(W * s), (int)(h * s)); if (Size != size) Size = size;
-            int top = wa.Bottom - size.Height - (int)(12 * s); if (Top != top) Top = top;
-            Invalidate();
+            var size = new Size((int)(W * s) + 2 * M, (int)(h * s) + 2 * M); if (Size != size) Size = size;
+            int top = wa.Bottom - size.Height + M - (int)(12 * s); if (Top != top) Top = top;
+            Repaint();
         }
         void Measure()
         {
@@ -63,24 +65,47 @@ namespace ULink
         void Go(Page p) { page = p; scroll = 0; if (Visible) Relayout(); }
         void Changed() { if (SettingsChanged != null) SettingsChanged(); if (Visible) Relayout(); }
 
-        protected override void OnMouseWheel(MouseEventArgs e) { scroll = Math.Max(0, Math.Min(scroll - e.Delta / 2f, content - Height / s)); Invalidate(); }
-        protected override void OnPaint(PaintEventArgs e) { if (th == null) return; e.Graphics.ScaleTransform(s, s); e.Graphics.TranslateTransform(0, -scroll); Render(e.Graphics); }
+        protected override void OnMouseWheel(MouseEventArgs e) { scroll = Math.Max(0, Math.Min(scroll - e.Delta / 2f, content - (Height - 2 * M) / s)); Repaint(); }
+        int M { get { return (int)(Shade * s); } }
+        /// <summary>The panel is a window with per-pixel transparency, so its corners and shadow are smooth on every Windows version.</summary>
+        void Repaint(bool force = false)
+        {
+            if (th == null || !(Visible || force)) return;
+            using (var b = Compose(Width - 2 * M, Height - 2 * M)) Native.PushLayered(Handle, b, Left, Top);
+        }
+        Bitmap Compose(int w, int h)
+        {
+            var bmp = new Bitmap(w + 2 * M, h + 2 * M, System.Drawing.Imaging.PixelFormat.Format32bppPArgb); float d = 2 * Corner * s;
+            using (var inside = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppRgb))
+            {
+                using (var g = Graphics.FromImage(inside)) { g.ScaleTransform(s, s); g.TranslateTransform(0, -scroll); Render(g); }
+                using (var g = Graphics.FromImage(bmp)) using (var fill = new TextureBrush(inside))
+                {
+                    Draw.Setup(g); var r = new RectangleF(M, M, w, h);
+                    for (int k = Shade - 2; k > 0; k -= 2) // stacked faint outlines make a soft shadow, a little lower than the panel
+                        Draw.Fill(g, Color.FromArgb(th.IsLight ? 7 : 14, 10, 20, 70), new RectangleF(r.X - k * s, r.Y - k * s + Math.Min(3, Shade - k) * s, r.Width + 2 * k * s, r.Height + 2 * k * s), d + 2 * k * s);
+                    fill.TranslateTransform(M, M); using (var p = Draw.Round(r, d)) g.FillPath(fill, p);
+                    using (var pen = new Pen(Color.FromArgb(th.IsLight ? 210 : 50, 255, 255, 255), Math.Max(1, s))) using (var p = Draw.Round(RectangleF.Inflate(r, -s / 2, -s / 2), d - s)) g.DrawPath(pen, p);
+                }
+            }
+            return bmp;
+        }
         protected override void OnMouseMove(MouseEventArgs e)
         {
-            mouse = new PointF(e.X / s, e.Y / s + scroll); Hit now = hits.Find(h => h.Area.Contains(mouse));
+            mouse = new PointF((e.X - M) / s, (e.Y - M) / s + scroll); Hit now = hits.Find(h => h.Area.Contains(mouse));
             if ((now == null) == (hot == null) && (now == null || now.Area == hot.Area)) return;
-            hot = now; Cursor = now == null ? Cursors.Default : Cursors.Hand; tips.SetToolTip(this, now == null ? null : now.Tip); Invalidate();
+            hot = now; Cursor = now == null ? Cursors.Default : Cursors.Hand; tips.SetToolTip(this, now == null ? null : now.Tip); Repaint();
         }
-        protected override void OnMouseLeave(EventArgs e) { mouse = new PointF(-1, -1); hot = null; Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { mouse = new PointF(-1, -1); hot = null; Repaint(); }
         protected override void OnMouseClick(MouseEventArgs e)
         {
-            var at = new PointF(e.X / s, e.Y / s + scroll); Hit hit = hits.Find(h => h.Area.Contains(at)); if (hit != null && e.Button == MouseButtons.Left) hit.Do();
+            var at = new PointF((e.X - M) / s, (e.Y - M) / s + scroll); Hit hit = hits.Find(h => h.Area.Contains(at)); if (hit != null && e.Button == MouseButtons.Left) hit.Do();
         }
 
         public Bitmap Snapshot(List<Item> all, Theme theme, float scale, Page p)
         {
             items = all; th = theme; s = scale; page = Page.Home; Measure(); page = p; open = all.Count > 1 ? all[1].Id : null; Measure();
-            var bmp = new Bitmap((int)(W * s), (int)(content * s)); using (var g = Graphics.FromImage(bmp)) { g.ScaleTransform(s, s); Render(g); } return bmp;
+            scroll = 0; return Compose((int)(W * s), (int)(content * s));
         }
 
         // ---- drawing ----
@@ -290,7 +315,7 @@ namespace ULink
                 for (int n = 0; n < 2; n++)
                 {
                     double step = n == 0 ? -0.5 : 0.5; var r = new RectangleF(n == 0 ? 70 : 226, y, 44, 44); Draw.Fill(g, th.Card, r, 44);
-                    Area(g, r, 44, null, delegate { room = Math.Max(0, Math.Min(60, room + step)); Invalidate(); }); Draw.Symbol(g, n == 0 ? "minus" : "plus", th.Text, r.X + 14, y + 14, 16);
+                    Area(g, r, 44, null, delegate { room = Math.Max(0, Math.Min(60, room + step)); Repaint(); }); Draw.Symbol(g, n == 0 ? "minus" : "plus", th.Text, r.X + 14, y + 14, 16);
                 }
                 using (var v = Draw.Font(22, true)) Draw.Center(g, room.ToString("0.0").Replace(',', '.').Replace(".", L.T(".", ",")) + "°C", v, th.Text, 170, y + 6); y += 58;
                 var save = new RectangleF(70, y, 200, 40); Draw.Fill(g, Theme.Blue, save, 20); Area(g, save, 20, null, delegate { store.Calibrate(pad.Id, pad.RawTemp.Value, room); Changed(); Go(Page.Home); });
