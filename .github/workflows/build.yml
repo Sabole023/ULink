@@ -1,0 +1,45 @@
+name: build
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: .\build.bat
+        shell: cmd
+      - name: Self-test
+        shell: pwsh
+        run: |
+          mkdir out | Out-Null
+          $p = Start-Process .\ULink.exe -ArgumentList '--selftest', "$pwd\out" -PassThru -Wait
+          Get-Content out\selftest.txt
+          exit $p.ExitCode
+      - name: Start the app for real
+        shell: pwsh
+        run: |
+          foreach ($mode in '--demo', '--live') {
+            $p = Start-Process .\ULink.exe -ArgumentList $mode -PassThru
+            Start-Sleep 12
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
+            $i.Save("$pwd\out\screen$mode.png")
+            if ($p.HasExited) { throw "app stopped ($mode)" }
+            Stop-Process $p
+          }
+          if (Test-Path "$env:APPDATA\ULink\error.log") { Get-Content "$env:APPDATA\ULink\error.log"; exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: ULink, path: "ULink.exe\nout/" }
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh release create $env:GITHUB_REF_NAME ULink.exe --title "ULink $env:GITHUB_REF_NAME" --generate-notes
