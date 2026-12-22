@@ -21,10 +21,11 @@
 | 📌 **Pin one** | Choose which device sits on the taskbar |
 | 🏁 **Runs at startup** | On by default, with a switch in Settings |
 | 🖥️ **Every display** | Appears on the taskbar of each monitor, with a switch in Settings |
+| 🔄 **Updates itself** | New versions install automatically; the refresh button checks right away |
 | 🌗 **Light and dark** | Follows your Windows theme |
 | 🌐 **Two languages** | English and Vietnamese |
 
-Works with DualSense and DualSense Edge, over USB or Bluetooth. One small `.exe`: nothing to install, no internet connection used.
+Works with DualSense and DualSense Edge, over USB or Bluetooth. One small `.exe`: nothing to install. It only goes online to check this page for updates.
 
 ## 📸 Screenshots
 
@@ -43,6 +44,8 @@ Works with DualSense and DualSense Edge, over USB or Bluetooth. One small `.exe`
 The file isn't code-signed, so Windows SmartScreen may show a warning. To look around without a controller, run `ULink.exe --demo`.
 
 Keep `ULink.exe` in a permanent folder, because Windows starts it from there. If you move it, open it once and the startup entry is corrected.
+
+ULink checks GitHub for a new release shortly after it starts and every three hours. Downloads are compared with the checksum GitHub publishes before they replace the app. You can turn this off with *Update automatically* in Settings.
 
 ## 🛠️ Build
 

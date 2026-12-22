@@ -29,6 +29,8 @@ $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 function Startup { (Get-ItemProperty $run -ErrorAction SilentlyContinue).ULink }
 ClickPanel 290 282; Check (Startup) "startup switch on"
 ClickPanel 290 282; Check (!(Startup) -and (Get-Content $cfg) -contains 'autostart=0') "startup switch off"
+ClickPanel 290 330; Check ((Get-Content $cfg) -contains 'autoupdate=0') "update switch off"; ClickPanel 290 330
+ClickPanel 278 31; Start-Sleep 5; Shot refresh; if ((Get-Content $cfg) -match '^update\.last=') { 'ok    refresh asks GitHub' } else { 'warn  GitHub did not answer the refresh' }
 ClickPanel 30 31; ClickPanel 200 380; Shot temperature
 ClickPanel 248 342; ClickPanel 170 398; Check (@((Get-Content $cfg) -match '^cal\.t1\.d1=').Count -eq 1) "temperature saved"
 ClickPanel 312 31; Check (!(Panel)) "panel closes"

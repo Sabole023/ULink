@@ -109,6 +109,11 @@ namespace ULink
             L.Vi = true; Ok(new Item { Minutes = 382 }.Time == "6 giờ 22 phút", "vietnamese time text"); L.Vi = false;
             var ps = new Store(null); var pl = Program.Demo(); Ok(Strip.PinnedId(ps, pl) == "d1", "controller is pinned by default"); ps.Set("pin", "d2"); Ok(Strip.PinnedId(ps, pl) == "d2", "only the chosen device is pinned");
 
+            string h64 = new string('a', 64); Func<string, string, string> json = (tag, name) => "{\"tag_name\": \"" + tag + "\",\"name\":\"ULink " + tag + "\",\"assets\":[{\"name\":\"" + name + "\",\"size\":5,\"digest\":\"sha256:" + h64 + "\"}]}";
+            var rel = Release.Parse(json("v1.10.0", "ULink.exe")); Ok(rel != null && rel.Version > new Version(1, 9, 0) && rel.Sha256 == h64, "release information read, 1.10 is newer than 1.9");
+            Ok(Release.Parse(json("v9.0.0", "other.exe")) == null && Release.Parse("{}") == null && Release.Parse(json("latest", "ULink.exe")) == null, "release without a usable exe ignored");
+            string tmp = Path.GetTempFileName(); File.WriteAllText(tmp, "not ulink"); bool refused = false; try { Updater.Verify(tmp, rel); } catch (InvalidDataException) { refused = true; } File.Delete(tmp); Ok(refused, "wrong download refused");
+
             if (Environment.OSVersion.Platform == PlatformID.Win32NT)
             {
                 int hid = Native.HidPaths().Count; var usb = Native.DeviceIds("USB"); var pads = new DualSenseReader().ReadAll(true); var others = OtherDevices.Read();
@@ -135,7 +140,7 @@ namespace ULink
         static void Shot(string folder, string name, List<Item> l, Theme th, Page p, string pin)
         {
             var st = new Store(null); if (pin != null) st.Set("pin", pin); if (L.Vi) st.Set("lang", "vi"); if (name.StartsWith("desk")) st.Set("group.wired", true);
-            using (var panel = new DetailPanel(st)) using (var b = panel.Snapshot(l, th, 2, p)) b.Save(Path.Combine(folder, name + ".png"));
+            using (var panel = new DetailPanel(st) { Status = () => name.StartsWith("desk") ? L.T("Up to date", "Đã mới nhất") : null }) using (var b = panel.Snapshot(l, th, 2, p)) b.Save(Path.Combine(folder, name + ".png"));
         }
     }
 }

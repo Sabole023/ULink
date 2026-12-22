@@ -110,6 +110,8 @@ namespace ULink
                     case "down": g.DrawLines(p, new[] { new PointF(3.5f, 6), new PointF(8, 10.5f), new PointF(12.5f, 6) }); break;
                     case "back": g.DrawLines(p, new[] { new PointF(10, 3), new PointF(5, 8), new PointF(10, 13) }); break;
                     case "clock": g.DrawEllipse(p, 1.5f, 1.5f, 13, 13); g.DrawLines(p, new[] { new PointF(8, 4.5f), new PointF(8, 8.3f), new PointF(10.8f, 8.3f) }); break;
+                    case "refresh":
+                        g.DrawArc(p, 2.4f, 2.4f, 11.2f, 11.2f, -20, -300); g.DrawLines(p, new[] { new PointF(13.6f, 2.2f), new PointF(13.3f, 6.1f), new PointF(9.5f, 5.8f) }); break;
                     case "power": g.DrawArc(p, 2, 2.4f, 12, 12, -58, 296); g.DrawLine(p, 8, 1, 8, 7.4f); break;
                     case "bolt": g.FillPolygon(b, new[] { new PointF(9.5f, 0.5f), new PointF(3, 9.2f), new PointF(7.2f, 9.2f), new PointF(6.2f, 15.5f), new PointF(13, 6.4f), new PointF(8.6f, 6.4f) }); break;
                     case "Bluetooth": g.DrawLines(p, new[] { new PointF(4, 4.6f), new PointF(11.4f, 11.2f), new PointF(8, 14.6f), new PointF(8, 1.4f), new PointF(11.4f, 4.8f), new PointF(4, 11.4f) }); break;

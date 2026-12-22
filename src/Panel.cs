@@ -19,7 +19,7 @@ namespace ULink
         readonly List<Hit> hits = new List<Hit>(); PointF mouse = new PointF(-1, -1); Hit hot; readonly ToolTip tips = new ToolTip();
         string open; double room = 25; // expanded device row; temperature being typed in
         readonly Timer watch = new Timer { Interval = 100 }; DateTime openedAt; IntPtr front; Screen screen = Screen.PrimaryScreen;
-        public DateTime HiddenAt; public event Action SettingsChanged, ExitWanted;
+        public DateTime HiddenAt; public event Action SettingsChanged, ExitWanted, RefreshWanted; public Func<string> Status = () => null;
 
         public DetailPanel(Store st)
         {
@@ -120,7 +120,7 @@ namespace ULink
         float Render(Graphics g)
         {
             Draw.Setup(g); g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit; hits.Clear();
-            float h = page == Page.Home ? Home(g, true) : Math.Max(homeHeight, page == Page.Settings ? 540 : 440);
+            float h = page == Page.Home ? Home(g, true) : Math.Max(homeHeight, page == Page.Settings ? 590 : 440);
             hits.Clear(); Backdrop(g, h);
             if (page == Page.Home) Home(g, false); else if (page == Page.Settings) Settings(g, h); else Temperature(g, h);
             return h;
@@ -150,6 +150,9 @@ namespace ULink
                 if (title == null) { Pic(g, "logo.png", 20, 14, 34, 34); Draw.Text(g, "ULink", f, th.Text, 62, 19); }
                 else { Area(g, new RectangleF(14, 15, 32, 32), 10, L.T("Back", "Quay lại"), delegate { Go(Page.Home); }); Draw.Symbol(g, "back", th.Text, 22, 23, 16); Draw.Text(g, title, f, th.Text, 56, 19); }
             }
+            string st = Status();
+            if (st != null) using (var f = Draw.Font(11.5f, false)) { st = Draw.Fit(g, st, f, 128); Draw.Text(g, st, f, th.Dim, 256 - Draw.Width(g, st, f), 23); }
+            Area(g, new RectangleF(262, 15, 32, 32), 10, L.T("Check for updates", "Kiểm tra bản mới"), delegate { if (RefreshWanted != null) RefreshWanted(); }); Draw.Symbol(g, "refresh", th.Text, 269, 22, 18);
             Area(g, new RectangleF(296, 15, 32, 32), 10, L.T("Close", "Đóng"), Hide); Draw.Symbol(g, "close", th.Text, 303, 22, 18);
         }
         void Pic(Graphics g, string name, float x, float y, float w, float h, float alpha = 1)
@@ -299,7 +302,7 @@ namespace ULink
             Header(g, L.T("Settings", "Cài đặt")); float y = 66;
             using (var f = Draw.Font(13.5f, false)) using (var seg = Draw.Font(12.5f, true)) using (var small = Draw.Font(11.5f, false))
             {
-                var card = new RectangleF(16, y, 308, 7 * 48); Draw.Fill(g, th.Card, card, 16); using (var p = new Pen(th.Edge, 1)) using (var o = Draw.Round(card, 16)) g.DrawPath(p, o);
+                var card = new RectangleF(16, y, 308, 8 * 48); Draw.Fill(g, th.Card, card, 16); using (var p = new Pen(th.Edge, 1)) using (var o = Draw.Round(card, 16)) g.DrawPath(p, o);
                 Line(g, y, L.T("Language", "Ngôn ngữ"), f, false);
                 Draw.Fill(g, Color.FromArgb(70, th.Off), new RectangleF(158, y + 9, 156, 30), 30);
                 for (int n = 0; n < 2; n++)
@@ -313,10 +316,11 @@ namespace ULink
                 y = Switch(g, y, L.T("Show on every display", "Hiện trên mọi màn hình"), f, store.Flag("alldisplays", true), v => store.Set("alldisplays", v));
                 y = Switch(g, y, L.T("Low battery alert", "Báo khi pin yếu"), f, store.Flag("warn", true), v => store.Set("warn", v));
                 y = Switch(g, y, L.T("Run at startup", "Khởi động cùng Windows"), f, AutoStart.On, v => AutoStart.Set(store, v));
+                y = Switch(g, y, L.T("Update automatically", "Tự động cập nhật"), f, store.Flag("autoupdate", true), v => store.Set("autoupdate", v));
                 y = Switch(g, y, L.T("Read battery over Bluetooth", "Đọc pin qua Bluetooth"), f, store.Flag("fullmode", true), v => store.Set("fullmode", v));
                 Area(g, new RectangleF(16, y, 308, 48), 16, null, delegate { store.Clear("offset"); Changed(); }); Line(g, y, L.T("Reset taskbar position", "Đưa về cạnh khay hệ thống"), f, true); Draw.Symbol(g, "right", th.Dim, 298, y + 16, 16); y += 60;
                 Wrap(g, L.T("Some older games may mix up buttons over Bluetooth while battery reading is on. Turn it off and reconnect the controller if that happens.", "Vài game cũ có thể nhận sai nút qua Bluetooth khi đang đọc pin. Nếu gặp, hãy tắt mục này rồi kết nối lại tay cầm."), small, 20, y, 300);
-                Draw.Center(g, "ULink " + typeof(DetailPanel).Assembly.GetName().Version.ToString(2), small, th.Dim, 170, h - 32);
+                Draw.Center(g, "ULink " + typeof(DetailPanel).Assembly.GetName().Version.ToString(3), small, th.Dim, 170, h - 32);
             }
         }
         void Line(Graphics g, float y, string text, Font f, bool rule) { if (rule) using (var p = new Pen(th.Edge, 1)) g.DrawLine(p, 30, y, 310, y); Draw.Text(g, text, f, th.Text, 30, y + 14); }
