@@ -108,9 +108,22 @@ namespace ULink
         // ---- user32 / gdi32: taskbar overlay ----
         public delegate void WinEventProc(IntPtr hook, uint ev, IntPtr hwnd, int obj, int child, uint thread, uint time);
         [DllImport("user32.dll")] public static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr mod, WinEventProc cb, uint pid, uint tid, uint flags);
+        [DllImport("user32.dll")] public static extern bool UnhookWinEvent(IntPtr hook);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string cls, string title);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string cls, string title);
         [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+        [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
+        [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
+        [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
+        public static IntPtr TopWindowAt(int x, int y) { return GetAncestor(WindowFromPoint(new POINT(x, y)), 2); }
+        public static IntPtr MainTaskbar() { return FindWindowW("Shell_TrayWnd", null); }
+        /// <summary>The taskbars Windows shows on the other displays.</summary>
+        public static List<IntPtr> OtherTaskbars()
+        {
+            var l = new List<IntPtr>(); IntPtr h = IntPtr.Zero;
+            while (l.Count < 16 && (h = FindWindowExW(IntPtr.Zero, h, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero) l.Add(h);
+            return l;
+        }
         [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
         [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassNameW(IntPtr h, StringBuilder s, int n);

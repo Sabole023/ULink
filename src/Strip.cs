@@ -8,18 +8,22 @@ namespace ULink
 {
     /// <summary>
     /// The read-out on the taskbar. Windows 11 has no API for custom taskbar content, so this is a small
-    /// transparent always-on-top window that follows the taskbar and sits left of the tray.
+    /// transparent always-on-top window that follows one taskbar and sits left of its tray or clock.
     /// </summary>
     class Strip : Form
     {
-        readonly Store store; readonly Timer follow = new Timer { Interval = 1000 };
+        readonly Store store; readonly IntPtr own; readonly Timer follow = new Timer { Interval = 1000 };
         readonly Native.WinEventProc hookProc; Item item;
         Bitmap shown; string sig; float scale; int barH; bool hover, dragging, moved; int dragX, dragOffset;
-        public event Action Clicked, DevicesChanged; public event Action<Point> MenuWanted;
+        IntPtr hook;
+        public event Action DevicesChanged; public event Action<Strip> Clicked; public event Action<Strip, Point> MenuWanted;
 
-        public Strip(Store s)
+        /// <summary>The taskbar this read-out belongs to. The main one is looked up each time because Explorer can restart.</summary>
+        public IntPtr Bar { get { return own != IntPtr.Zero ? own : Native.MainTaskbar(); } }
+
+        public Strip(Store s, IntPtr otherBar)
         {
-            store = s; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; Text = "ULink"; Size = new Size(1, 1);
+            store = s; own = otherBar; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; Text = "ULink"; Size = new Size(1, 1);
             follow.Tick += delegate { Place(); }; hookProc = delegate { Place(); };
         }
         protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x80000 | 0x80 | 0x8000000 | 0x8; return p; } } // layered, tool window, no activate, topmost
@@ -27,8 +31,9 @@ namespace ULink
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e); follow.Start();
-            Native.SetWinEventHook(3, 3, IntPtr.Zero, hookProc, 0, 0, 0); // foreground changes can cover the strip
+            hook = Native.SetWinEventHook(3, 3, IntPtr.Zero, hookProc, 0, 0, 0); // foreground changes can cover the strip
         }
+        protected override void OnHandleDestroyed(EventArgs e) { follow.Stop(); if (hook != IntPtr.Zero) Native.UnhookWinEvent(hook); hook = IntPtr.Zero; base.OnHandleDestroyed(e); }
         protected override void WndProc(ref Message m)
         {
             if (m.Msg == 0x219 && DevicesChanged != null) DevicesChanged(); // WM_DEVICECHANGE
@@ -51,32 +56,39 @@ namespace ULink
             Place();
         }
 
-        static bool FullscreenApp()
+        /// <summary>True while a full-screen window covers this display, whether or not it has the focus.</summary>
+        static bool Covered(RECT bar, Rectangle screen)
         {
-            IntPtr f = Native.GetForegroundWindow(); RECT r; if (f == IntPtr.Zero || !Native.GetWindowRect(f, out r)) return false;
-            var cls = new StringBuilder(64); Native.GetClassNameW(f, cls, 64); string c = cls.ToString();
-            if (c == "Progman" || c == "WorkerW" || c == "Shell_TrayWnd" || c == "XamlExplorerHostIslandWindow" || c == "Windows.UI.Core.CoreWindow") return false;
-            Rectangle s = Screen.PrimaryScreen.Bounds;
-            return r.Left <= s.Left && r.Top <= s.Top && r.Right >= s.Right && r.Bottom >= s.Bottom;
+            foreach (IntPtr f in new[] { Native.GetForegroundWindow(), Native.TopWindowAt(bar.Left + 3, (bar.Top + bar.Bottom) / 2) })
+            {
+                RECT r; if (f == IntPtr.Zero || !Native.GetWindowRect(f, out r)) continue;
+                var cls = new StringBuilder(64); Native.GetClassNameW(f, cls, 64); string c = cls.ToString();
+                if (c == "Progman" || c == "WorkerW" || c == "Shell_TrayWnd" || c == "Shell_SecondaryTrayWnd" || c == "XamlExplorerHostIslandWindow" || c == "Windows.UI.Core.CoreWindow") continue;
+                if (r.Left <= screen.Left && r.Top <= screen.Top && r.Right >= screen.Right && r.Bottom >= screen.Bottom) return true;
+            }
+            return false;
         }
+
+        // Every taskbar remembers its own position.
+        string OffsetKey { get { return own == IntPtr.Zero ? "offset" : "offset." + Screen.FromHandle(own).DeviceName; } }
+        // Windows 11 does not expose where the clock on the other taskbars starts, so room is left for it.
+        int ClockRoom(float sc) { return own == IntPtr.Zero ? 0 : (int)(120 * sc); }
 
         void Place()
         {
             if (IsDisposed) return;
-            IntPtr bar = Native.FindWindowW("Shell_TrayWnd", null); RECT r;
-            bool ok = item != null && store.Flag("strip", true) && bar != IntPtr.Zero && Native.IsWindowVisible(bar) && Native.GetWindowRect(bar, out r) && !FullscreenApp();
+            IntPtr bar = Bar; RECT r = new RECT(); Rectangle scr = Rectangle.Empty;
+            bool ok = item != null && store.Flag("strip", true) && (own == IntPtr.Zero || store.Flag("alldisplays", true)) && bar != IntPtr.Zero && Native.IsWindowVisible(bar) && Native.GetWindowRect(bar, out r);
+            if (ok) { scr = Screen.FromHandle(bar).Bounds; ok = r.Bottom <= scr.Bottom + 4 && !Covered(r, scr); } // below the edge: auto-hidden
             if (!ok) { if (Visible) Hide(); return; }
-            Native.GetWindowRect(bar, out r);
-            Rectangle scr = Screen.PrimaryScreen.Bounds;
-            if (r.Bottom > scr.Bottom + 4) { if (Visible) Hide(); return; } // auto-hidden taskbar
 
             float sc = Native.Scale(bar); int h = r.Bottom - r.Top;
             bool redraw = shown == null || sc != scale || h != barH;
             if (redraw) { scale = sc; barH = h; if (shown != null) shown.Dispose(); shown = Render(item, Theme.Taskbar(), scale, barH, hover); }
 
-            int right = r.Right - (int)(240 * sc); RECT t; IntPtr tray = Native.FindWindowExW(bar, IntPtr.Zero, "TrayNotifyWnd", null);
+            int right = own == IntPtr.Zero ? r.Right - (int)(240 * sc) : r.Right - ClockRoom(sc); RECT t; IntPtr tray = Native.FindWindowExW(bar, IntPtr.Zero, "TrayNotifyWnd", null);
             if (tray != IntPtr.Zero && Native.GetWindowRect(tray, out t) && t.Left > r.Left + 200) right = t.Left;
-            int off = dragging ? dragOffset : (int)store.Num("offset", 0);
+            int off = dragging ? dragOffset : (int)store.Num(OffsetKey, 0);
             int x = Math.Max(r.Left, Math.Min(right - shown.Width - (int)(6 * sc) - off, r.Right - shown.Width));
             if (!Visible) { Show(); redraw = true; }
             if (redraw) Native.PushLayered(Handle, shown, x, r.Top);
@@ -110,19 +122,45 @@ namespace ULink
         protected override void OnMouseDown(MouseEventArgs e)
         {
             if (e.Button != MouseButtons.Left) return;
-            dragging = true; moved = false; dragX = Cursor.Position.X; dragOffset = (int)store.Num("offset", 0);
+            dragging = true; moved = false; dragX = Cursor.Position.X; dragOffset = (int)store.Num(OffsetKey, 0);
         }
         protected override void OnMouseMove(MouseEventArgs e)
         {
             if (!dragging) return; int dx = Cursor.Position.X - dragX;
             if (!moved && Math.Abs(dx) < 5) return;
-            moved = true; dragOffset = Math.Max(0, dragOffset - dx); dragX = Cursor.Position.X; Place();
+            moved = true; dragOffset = Math.Max(-ClockRoom(scale), dragOffset - dx); dragX = Cursor.Position.X; Place();
         }
         protected override void OnMouseUp(MouseEventArgs e)
         {
-            if (e.Button == MouseButtons.Right) { if (MenuWanted != null) MenuWanted(Cursor.Position); return; }
+            if (e.Button == MouseButtons.Right) { if (MenuWanted != null) MenuWanted(this, Cursor.Position); return; }
             if (!dragging) return; dragging = false;
-            if (moved) store.Set("offset", dragOffset); else if (Clicked != null) Clicked();
+            if (moved) store.Set(OffsetKey, dragOffset); else if (Clicked != null) Clicked(this);
         }
+    }
+
+    /// <summary>One read-out per taskbar; follows displays being connected and disconnected.</summary>
+    class StripSet
+    {
+        readonly Store store; readonly Dictionary<IntPtr, Strip> others = new Dictionary<IntPtr, Strip>(); List<Item> last = new List<Item>();
+        public readonly Strip Main; public event Action<Strip> Clicked; public event Action<Strip, Point> MenuWanted;
+
+        public StripSet(Store s) { store = s; Main = Wire(new Strip(s, IntPtr.Zero)); }
+        Strip Wire(Strip x)
+        {
+            x.Clicked += a => { if (Clicked != null) Clicked(a); }; x.MenuWanted += (a, p) => { if (MenuWanted != null) MenuWanted(a, p); };
+            IntPtr force = x.Handle; return x;
+        }
+        public void Update(List<Item> all)
+        {
+            last = all; Main.Update(all);
+            var now = store.Flag("alldisplays", true) ? Native.OtherTaskbars() : new List<IntPtr>();
+            foreach (IntPtr gone in new List<IntPtr>(others.Keys)) if (!now.Contains(gone)) { others[gone].Dispose(); others.Remove(gone); }
+            foreach (IntPtr bar in now)
+            {
+                Strip x; if (!others.TryGetValue(bar, out x)) others[bar] = x = Wire(new Strip(store, bar));
+                x.Update(all);
+            }
+        }
+        public void Refresh() { Update(last); }
     }
 }

@@ -24,6 +24,11 @@ namespace ULink
         public string Get(string k) { lock (d) { string v; return d.TryGetValue(k, out v) ? v : null; } }
         public double Num(string k, double def) { double v; return double.TryParse(Get(k), NumberStyles.Float, Inv, out v) ? v : def; }
         public bool Flag(string k, bool def) { string v = Get(k); return v == null ? def : v == "1"; }
+        public void Clear(string prefix)
+        {
+            var l = new List<string>(); lock (d) foreach (string k in d.Keys) if (k.StartsWith(prefix, StringComparison.Ordinal)) l.Add(k);
+            foreach (string k in l) Set(k, (string)null);
+        }
         public void Set(string k, bool v) { Set(k, v ? "1" : "0"); }
         public void Set(string k, double v) { Set(k, v.ToString("R", Inv)); }
         public void Set(string k, string v)

@@ -20,6 +20,7 @@
 | 🎧 **Other devices** | Headphones, watches, mice and anything else that reports a battery to Windows |
 | 📌 **Pin one** | Choose which device sits on the taskbar |
 | 🏁 **Runs at startup** | On by default, with a switch in Settings |
+| 🖥️ **Every display** | Appears on the taskbar of each monitor, with a switch in Settings |
 | 🌗 **Light and dark** | Follows your Windows theme |
 | 🌐 **Two languages** | English and Vietnamese |
 

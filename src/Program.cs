@@ -10,7 +10,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("ULink")]
 [assembly: AssemblyProduct("ULink")]
 [assembly: AssemblyDescription("DualSense and device battery on the Windows 11 taskbar")]
-[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
 
 namespace ULink
 {
@@ -83,35 +83,41 @@ namespace ULink
 
     class App : ApplicationContext
     {
-        readonly Store store; readonly Monitor mon; readonly Strip strip; readonly DetailPanel panel; readonly NotifyIcon tray = new NotifyIcon();
+        readonly Store store; readonly Monitor mon; readonly StripSet strips; readonly DetailPanel panel; readonly NotifyIcon tray = new NotifyIcon();
         readonly HashSet<string> warned = new HashSet<string>(); List<Item> items = new List<Item>();
 
         public App(Store s, bool demo)
         {
-            store = s; L.Vi = s.Get("lang") == "vi"; mon = new Monitor(s); strip = new Strip(s); panel = new DetailPanel(s);
-            IntPtr force = strip.Handle; force = panel.Handle; // needed for BeginInvoke before anything is visible
-            strip.Clicked += () => Toggle(strip.Left + strip.Width / 2); strip.MenuWanted += ShowMenu; strip.DevicesChanged += mon.Wake;
-            panel.SettingsChanged += () => { strip.Update(items); mon.Wake(); }; panel.ExitWanted += ExitThread;
-            tray.MouseUp += (o, e) => { if (e.Button == MouseButtons.Left) Toggle(Cursor.Position.X); else ShowMenu(Cursor.Position); };
+            store = s; L.Vi = s.Get("lang") == "vi"; mon = new Monitor(s); strips = new StripSet(s); panel = new DetailPanel(s);
+            IntPtr force = panel.Handle; // needed for BeginInvoke before anything is visible
+            strips.Clicked += x => Toggle(x.Left + x.Width / 2, x.Bar); strips.MenuWanted += (x, p) => ShowMenu(p, x.Bar); strips.Main.DevicesChanged += mon.Wake;
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplaysChanged;
+            panel.SettingsChanged += () => { strips.Refresh(); mon.Wake(); }; panel.ExitWanted += ExitThread;
+            tray.MouseUp += (o, e) => { if (e.Button == MouseButtons.Left) Toggle(Cursor.Position.X, Native.MainTaskbar()); else ShowMenu(Cursor.Position, Native.MainTaskbar()); };
             int n = Math.Max(16, SystemInformation.SmallIconSize.Width); tray.Icon = Icon.FromHandle(Draw.Picture("logo.png", n, n).GetHicon());
             Apply(new List<Item>()); tray.Visible = true;
             if (demo) { Apply(Program.Demo()); return; }
-            mon.Changed += l => { try { strip.BeginInvoke((Action)(() => Apply(l))); } catch (InvalidOperationException) { } };
+            mon.Changed += l => { try { strips.Main.BeginInvoke((Action)(() => Apply(l))); } catch (InvalidOperationException) { } };
             mon.Start(); AutoStart.Apply(store);
             if (!store.Flag("welcomed", false)) { store.Set("welcomed", true); tray.ShowBalloonTip(8000, L.T("ULink is running", "ULink đang chạy"), L.T("The battery level sits next to the tray. Click it for details, drag it sideways to move it.", "Mức pin nằm cạnh khay hệ thống. Bấm để xem chi tiết, kéo ngang để đổi chỗ."), ToolTipIcon.Info); }
         }
 
-        void Toggle(int x)
+        // Displays settle a moment after the event; the regular update every two seconds catches anything later.
+        void DisplaysChanged(object o, EventArgs e) { try { strips.Main.BeginInvoke((Action)strips.Refresh); } catch (InvalidOperationException) { } }
+
+        IntPtr shownOn;
+        void Toggle(int x, IntPtr bar)
         {
-            if (panel.Visible) { panel.Hide(); return; }
-            if ((DateTime.UtcNow - panel.HiddenAt).TotalMilliseconds < 300) return; // the same click just closed it
-            Open(x, Page.Home);
+            bool same = bar == shownOn;
+            if (panel.Visible && same) { panel.Hide(); return; }
+            if (same && (DateTime.UtcNow - panel.HiddenAt).TotalMilliseconds < 300) return; // the same click just closed it
+            Open(x, Page.Home, bar);
         }
-        void Open(int x, Page p) { mon.Wake(); panel.Update(items); panel.Popup(x, p); }
+        void Open(int x, Page p, IntPtr bar) { shownOn = bar; mon.Wake(); panel.Update(items); panel.Popup(x, p, bar); }
 
         void Apply(List<Item> l)
         {
-            items = l; strip.Update(l); panel.Update(l);
+            items = l; strips.Update(l); panel.Update(l);
             var tip = new List<string>(); foreach (var i in l) if (i.Percent.HasValue) tip.Add(i.Name + " " + i.Percent + "%" + (i.Time == null || i.Filling ? "" : " ≈ " + i.Time));
             string t = tip.Count == 0 ? L.T("ULink: no battery to show", "ULink: chưa có thiết bị báo pin") : string.Join("\n", tip.ToArray());
             tray.Text = t.Length > 63 ? t.Substring(0, 62) + "…" : t;
@@ -123,16 +129,16 @@ namespace ULink
             }
         }
 
-        void ShowMenu(Point p)
+        void ShowMenu(Point p, IntPtr bar)
         {
             var m = new ContextMenuStrip();
-            m.Items.Add(L.T("Open ULink", "Mở ULink"), null, delegate { Open(p.X, Page.Home); });
-            m.Items.Add(L.T("Settings", "Cài đặt"), null, delegate { Open(p.X, Page.Settings); });
+            m.Items.Add(L.T("Open ULink", "Mở ULink"), null, delegate { Open(p.X, Page.Home, bar); });
+            m.Items.Add(L.T("Settings", "Cài đặt"), null, delegate { Open(p.X, Page.Settings, bar); });
             m.Items.Add(new ToolStripSeparator());
             m.Items.Add(L.T("Exit", "Thoát"), null, delegate { ExitThread(); });
-            m.Closed += delegate { strip.BeginInvoke((Action)m.Dispose); };
+            m.Closed += delegate { strips.Main.BeginInvoke((Action)m.Dispose); };
             Native.SetForegroundWindow(m.Handle); m.Show(p);
         }
-        protected override void ExitThreadCore() { mon.Stop(); tray.Visible = false; tray.Dispose(); base.ExitThreadCore(); }
+        protected override void ExitThreadCore() { Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplaysChanged; mon.Stop(); tray.Visible = false; tray.Dispose(); base.ExitThreadCore(); }
     }
 }

@@ -18,7 +18,7 @@ namespace ULink
         readonly Store store; List<Item> items = new List<Item>(); Theme th; float s = 1; float scroll, content, homeHeight; Page page;
         readonly List<Hit> hits = new List<Hit>(); PointF mouse = new PointF(-1, -1); Hit hot; readonly ToolTip tips = new ToolTip();
         string open; double room = 25; // expanded device row; temperature being typed in
-        readonly Timer watch = new Timer { Interval = 100 }; DateTime openedAt; IntPtr front;
+        readonly Timer watch = new Timer { Interval = 100 }; DateTime openedAt; IntPtr front; Screen screen = Screen.PrimaryScreen;
         public DateTime HiddenAt; public event Action SettingsChanged, ExitWanted;
 
         public DetailPanel(Store st)
@@ -43,17 +43,18 @@ namespace ULink
         protected override void OnKeyDown(KeyEventArgs e) { if (e.KeyCode == Keys.Escape) Hide(); }
 
         public void Update(List<Item> all) { items = all; if (Visible) Relayout(); }
-        public void Popup(int centerX, Page p)
+        public void Popup(int centerX, Page p, IntPtr bar)
         {
-            IntPtr bar = Native.FindWindowW("Shell_TrayWnd", null); s = bar == IntPtr.Zero ? 1 : Native.Scale(bar); th = Theme.Apps(); BackColor = th.Bottom; page = p; scroll = 0; mouse = new PointF(-1, -1);
-            Relayout(); Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+            if (Visible) Hide(); // moving over from another display
+            screen = Native.IsWindow(bar) ? Screen.FromHandle(bar) : Screen.PrimaryScreen; s = Native.IsWindow(bar) ? Native.Scale(bar) : 1; th = Theme.Apps(); BackColor = th.Bottom; page = p; scroll = 0; mouse = new PointF(-1, -1);
+            Relayout(); Rectangle wa = screen.WorkingArea;
             int w = Width - 2 * M;
             Left = Math.Max(wa.Left + 8, Math.Min(centerX - w / 2, wa.Right - w - (int)(12 * s))) - M;
             openedAt = DateTime.UtcNow; watch.Start(); Repaint(true); Show(); Activate(); Native.SetForegroundWindow(Handle);
         }
         void Relayout()
         {
-            Measure(); Rectangle wa = Screen.PrimaryScreen.WorkingArea; float h = Math.Min(content, wa.Height / s - 24); scroll = Math.Max(0, Math.Min(scroll, content - h));
+            Measure(); Rectangle wa = screen.WorkingArea; float h = Math.Min(content, wa.Height / s - 24); scroll = Math.Max(0, Math.Min(scroll, content - h));
             var size = new Size((int)(W * s) + 2 * M, (int)(h * s) + 2 * M); if (Size != size) Size = size;
             int top = wa.Bottom - size.Height + M - (int)(12 * s); if (Top != top) Top = top;
             Repaint();
@@ -119,7 +120,7 @@ namespace ULink
         float Render(Graphics g)
         {
             Draw.Setup(g); g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit; hits.Clear();
-            float h = page == Page.Home ? Home(g, true) : Math.Max(homeHeight, page == Page.Settings ? 470 : 440);
+            float h = page == Page.Home ? Home(g, true) : Math.Max(homeHeight, page == Page.Settings ? 540 : 440);
             hits.Clear(); Backdrop(g, h);
             if (page == Page.Home) Home(g, false); else if (page == Page.Settings) Settings(g, h); else Temperature(g, h);
             return h;
@@ -271,7 +272,7 @@ namespace ULink
             Header(g, L.T("Settings", "Cài đặt")); float y = 66;
             using (var f = Draw.Font(13.5f, false)) using (var seg = Draw.Font(12.5f, true)) using (var small = Draw.Font(11.5f, false))
             {
-                var card = new RectangleF(16, y, 308, 6 * 48); Draw.Fill(g, th.Card, card, 16); using (var p = new Pen(th.Edge, 1)) using (var o = Draw.Round(card, 16)) g.DrawPath(p, o);
+                var card = new RectangleF(16, y, 308, 7 * 48); Draw.Fill(g, th.Card, card, 16); using (var p = new Pen(th.Edge, 1)) using (var o = Draw.Round(card, 16)) g.DrawPath(p, o);
                 Line(g, y, L.T("Language", "Ngôn ngữ"), f, false);
                 Draw.Fill(g, Color.FromArgb(70, th.Off), new RectangleF(158, y + 9, 156, 30), 30);
                 for (int n = 0; n < 2; n++)
@@ -282,10 +283,11 @@ namespace ULink
                 }
                 y += 48;
                 y = Switch(g, y, L.T("Show on taskbar", "Hiện trên taskbar"), f, store.Flag("strip", true), v => store.Set("strip", v));
+                y = Switch(g, y, L.T("Show on every display", "Hiện trên mọi màn hình"), f, store.Flag("alldisplays", true), v => store.Set("alldisplays", v));
                 y = Switch(g, y, L.T("Low battery alert", "Báo khi pin yếu"), f, store.Flag("warn", true), v => store.Set("warn", v));
                 y = Switch(g, y, L.T("Run at startup", "Khởi động cùng Windows"), f, AutoStart.On, v => AutoStart.Set(store, v));
                 y = Switch(g, y, L.T("Read battery over Bluetooth", "Đọc pin qua Bluetooth"), f, store.Flag("fullmode", true), v => store.Set("fullmode", v));
-                Area(g, new RectangleF(16, y, 308, 48), 16, null, delegate { store.Set("offset", 0); Changed(); }); Line(g, y, L.T("Reset taskbar position", "Đưa về cạnh khay hệ thống"), f, true); Draw.Symbol(g, "right", th.Dim, 298, y + 16, 16); y += 60;
+                Area(g, new RectangleF(16, y, 308, 48), 16, null, delegate { store.Clear("offset"); Changed(); }); Line(g, y, L.T("Reset taskbar position", "Đưa về cạnh khay hệ thống"), f, true); Draw.Symbol(g, "right", th.Dim, 298, y + 16, 16); y += 60;
                 Wrap(g, L.T("Some older games may mix up buttons over Bluetooth while battery reading is on. Turn it off and reconnect the controller if that happens.", "Vài game cũ có thể nhận sai nút qua Bluetooth khi đang đọc pin. Nếu gặp, hãy tắt mục này rồi kết nối lại tay cầm."), small, 20, y, 300);
                 Draw.Center(g, "ULink " + typeof(DetailPanel).Assembly.GetName().Version.ToString(2), small, th.Dim, 170, h - 32);
             }

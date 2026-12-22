@@ -26,11 +26,26 @@ ClickPanel 286 487; Check ((Get-Content $cfg) -contains 'pin=d2') "headset pinne
 ClickPanel 91 646; ClickPanel 274 90; Check ((Get-Content $cfg) -contains 'lang=vi') "language switched"; Shot settings
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 function Startup { (Get-ItemProperty $run -ErrorAction SilentlyContinue).ULink }
-ClickPanel 290 234; Check (Startup) "startup switch on"
-ClickPanel 290 234; Check (!(Startup) -and (Get-Content $cfg) -contains 'autostart=0') "startup switch off"
+ClickPanel 290 282; Check (Startup) "startup switch on"
+ClickPanel 290 282; Check (!(Startup) -and (Get-Content $cfg) -contains 'autostart=0') "startup switch off"
 ClickPanel 30 31; ClickPanel 200 380; Shot temperature
 ClickPanel 248 342; ClickPanel 170 398; Check (@((Get-Content $cfg) -match '^cal\.t1\.d1=').Count -eq 1) "temperature saved"
 ClickPanel 312 31; Check (!(Panel)) "panel closes"
+
+# A stand-in for the taskbar Windows puts on a second display.
+Add-Type 'using System;using System.Runtime.InteropServices;public class F{
+[StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]struct C{public uint s;public IntPtr p;public int a,b;public IntPtr i,ic,cu,br;public string m,n;}
+[DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern ushort RegisterClassW(ref C c);[DllImport("kernel32.dll",CharSet=CharSet.Unicode)]static extern IntPtr GetModuleHandleW(string n);[DllImport("kernel32.dll")]static extern IntPtr GetProcAddress(IntPtr h,string n);
+[DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern IntPtr CreateWindowExW(int e,string c,string t,uint s,int x,int y,int w,int h,IntPtr p,IntPtr m,IntPtr i,IntPtr l);[DllImport("user32.dll")]public static extern bool DestroyWindow(IntPtr h);
+public static IntPtr Make(){var c=new C{p=GetProcAddress(GetModuleHandleW("user32.dll"),"DefWindowProcW"),n="Shell_SecondaryTrayWnd",br=(IntPtr)6};RegisterClassW(ref c);return CreateWindowExW(0x08000088,"Shell_SecondaryTrayWnd","",0x90000000,0,100,600,48,IntPtr.Zero,IntPtr.Zero,IntPtr.Zero,IntPtr.Zero);}}'
+function Second { foreach ($w in [U]::Windows($p.Id)) { if (($w[3] - $w[1]) -lt 100 -and $w[1] -eq 100) { return ,$w } } }
+$f = [F]::Make(); Start-Sleep 1
+$w = Bar; Click (($w[0] + $w[2]) / 2) (($w[1] + $w[3]) / 2); ClickPanel 91 646; ClickPanel 290 186; ClickPanel 290 186
+$w = Second; Check $w "read-out on the second taskbar"; Check ((@([U]::Windows($p.Id) | ? { $_[3] - $_[1] -lt 100 })).Count -eq 2) "still on the main taskbar too"
+Click (($w[0] + $w[2]) / 2) 124; Check (Panel) "second taskbar opens the panel"; Shot second
+ClickPanel 91 646; ClickPanel 290 186; Check (!(Second)) "every-display switch off"; ClickPanel 290 186; Check (Second) "every-display switch on"
+[void][F]::DestroyWindow($f); ClickPanel 290 234; ClickPanel 290 234; Check (!(Second)) "goes away with the display"
+ClickPanel 312 31
 $w = Bar; Click (($w[0] + $w[2]) / 2) (($w[1] + $w[3]) / 2); ClickPanel 253 646; Start-Sleep 2; Check $p.HasExited "exit works"
 if (!$p.HasExited) { Stop-Process $p }
 function Live { $q = Start-Process .\ULink.exe -PassThru; Start-Sleep 5; Stop-Process $q; Start-Sleep 1 }
